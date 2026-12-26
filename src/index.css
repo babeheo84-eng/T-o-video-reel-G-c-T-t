@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Barlow Condensed", "Be Vietnam Pro", system-ui, sans-serif;
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+
+  /* Brand Identity Tokens — Bích Ngọc */
+  --color-jade: #176b5b;
+  --color-jade-hover: #125649;
+  --color-cream: #fff9ef;
+  --color-champagne: #d9ae58;
+  --color-champagne-light: #e8c77a;
+
+  /* Studio Neutral Workspace */
+  --color-canvas: #f6f5f1;
+  --color-surface: #ffffff;
+  --color-line: #e4e2da;
+  --color-ink: #1c2120;
+  --color-ink-muted: #5c6562;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    background-color: var(--color-canvas);
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  input[type="range"] {
+    accent-color: #176b5b;
+  }
+}
+
+/* Custom subtle scrollbars for studio panels */
+.studio-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.studio-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.studio-scroll::-webkit-scrollbar-thumb {
+  background: #d5d2c8;
+  border-radius: 999px;
+}
+
+.studio-scroll::-webkit-scrollbar-thumb:hover {
+  background: #b8b4a8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

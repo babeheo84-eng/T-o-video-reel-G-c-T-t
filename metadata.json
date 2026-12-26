@@ -1,0 +1,6 @@
+{
+  "name": "REEL VIDEO STUDIO – BÍCH NGỌC",
+  "description": "Studio tạo video Reels/TikTok 9:16 với bộ nhận diện thương hiệu Bích Ngọc, hỗ trợ xem trước trực tiếp, xuất MP4 và tạo video hàng loạt.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
