@@ -490,7 +490,7 @@ export function EditorPanel({
 
         <label className="flex flex-col gap-1.5">
           <span className="text-xs font-medium text-[#5C6562]">
-            Tiêu đề phụ (dòng 1 in hoa · dòng 2 viết thường, hoa đầu dòng · #FFE047)
+            Tiêu đề phụ (dòng 1 in hoa · dòng 2 viết thường, tự ẩn dấu chấm ngăn câu · #FFE047)
           </span>
           <textarea
             rows={2}

@@ -1175,17 +1175,33 @@ export function toSentenceCaseVi(line: string): string {
 
 /**
  * Formats subtitle paragraphs/sentences:
+ * - Splits sentences on `.`, `!`, `?`, or `…` followed by whitespace (preserving internal date dots like `25.12.2026` and decimals like `5.5`).
+ * - Removes trailing separating `.` markers on display so periods in the source only indicate a sentence break (keeps `?`, `!`, and `...`).
  * - Line 1 (first sentence): ALL UPPERCASE
  * - Line 2+ (subsequent sentences/lines): sentence case (only first letter capitalized)
  */
 export function formatSubtitleParagraphs(rawSubtitle: string): string[] {
-  const split = splitFooterSentences(rawSubtitle);
-  if (!split) return [];
-  return split
+  const clean = rawSubtitle.trim();
+  if (!clean) return [];
+
+  const rawLines = clean
     .split('\n')
+    .map((line) =>
+      line
+        .trim()
+        .replace(/([.!?…]+)[ \t]+(?=[^\s])/g, '$1\n')
+    )
+    .flatMap((block) => block.split('\n'))
     .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line, idx) =>
-      idx === 0 ? line.toLocaleUpperCase('vi-VN') : toSentenceCaseVi(line)
-    );
+    .filter(Boolean);
+
+  return rawLines
+    .map((line, idx) => {
+      const stripped = line.replace(/(?<!\.)\.\s*$/, '').trim();
+      const displayLine = stripped || line;
+      return idx === 0
+        ? displayLine.toLocaleUpperCase('vi-VN')
+        : toSentenceCaseVi(displayLine);
+    })
+    .filter(Boolean);
 }
