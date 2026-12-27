@@ -43,6 +43,7 @@ interface BatchPreviewModalProps {
   includeAudio: boolean;
   onClose: () => void;
   onNavigate: (nextIndex: number) => void;
+  onUpdateLayout?: (next: OverlayLayout) => void;
   onUpdateFontScale?: (itemId: string, key: keyof SectionFontScales, value: number) => void;
   onResetFontScales?: (itemId: string) => void;
   onEditInSingle?: (itemId: string) => void;
@@ -61,6 +62,7 @@ export function BatchPreviewModal({
   includeAudio,
   onClose,
   onNavigate,
+  onUpdateLayout,
   onUpdateFontScale,
   onResetFontScales,
   onEditInSingle,
@@ -369,6 +371,30 @@ export function BatchPreviewModal({
                 </div>
               ) : null}
             </div>
+
+            {onUpdateLayout ? (
+              <div className="rounded-xl bg-[#FAF9F6] border border-[#E4E2DA] p-4 flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-[#1C2120]">Độ phủ tối video nền (dùng chung)</span>
+                  <span className="font-semibold text-[#176B5B] tabular-nums">
+                    {Math.round(layout.videoDarken * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={0.75}
+                  step={0.05}
+                  value={layout.videoDarken}
+                  onChange={(e) =>
+                    onUpdateLayout({ ...layout, videoDarken: Number(e.target.value) })
+                  }
+                />
+                <p className="text-[11px] text-[#5C6562]">
+                  Áp dụng đồng bộ cho tất cả video bản đơn và hàng loạt.
+                </p>
+              </div>
+            ) : null}
 
             {onUpdateFontScale ? (
               <div className="rounded-xl bg-[#FAF9F6] border border-[#E4E2DA] p-4 flex flex-col gap-3">

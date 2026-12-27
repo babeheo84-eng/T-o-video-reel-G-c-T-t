@@ -447,6 +447,105 @@ export function BatchStudio({
           </div>
         ) : null}
 
+        {/* Shared layout & darkening controls (always visible, synced live with Single Studio) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 pt-4 border-t border-[#E4E2DA]">
+          <label className="flex flex-col gap-1">
+            <div className="flex justify-between text-xs">
+              <span className="font-semibold text-[#1C2120]">Độ phủ tối video nền</span>
+              <span className="font-semibold text-[#176B5B] tabular-nums">
+                {Math.round(layout.videoDarken * 100)}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={0.75}
+              step={0.05}
+              value={layout.videoDarken}
+              onChange={(e) =>
+                onLayoutChange({ ...layout, videoDarken: Number(e.target.value) })
+              }
+            />
+          </label>
+
+          <label className="flex flex-col gap-1">
+            <div className="flex justify-between text-xs">
+              <span className="text-[#5C6562]">Dịch dọc (0% = giữa)</span>
+              <span className="font-semibold text-[#1C2120] tabular-nums">
+                {layout.verticalOffset > 0 ? '+' : ''}
+                {Math.round(layout.verticalOffset * 100)}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min={-0.18}
+              max={0.18}
+              step={0.01}
+              value={layout.verticalOffset}
+              onChange={(e) =>
+                onLayoutChange({ ...layout, verticalOffset: Number(e.target.value) })
+              }
+            />
+          </label>
+
+          <label className="flex flex-col gap-1">
+            <div className="flex justify-between text-xs">
+              <span className="text-[#5C6562]">Tiêu đề → nội dung</span>
+              <span className="font-semibold text-[#1C2120] tabular-nums">
+                {layout.headerListGap.toFixed(1)} dòng
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0.5}
+              max={2.5}
+              step={0.1}
+              value={layout.headerListGap}
+              onChange={(e) =>
+                onLayoutChange({ ...layout, headerListGap: Number(e.target.value) })
+              }
+            />
+          </label>
+
+          <label className="flex flex-col gap-1">
+            <div className="flex justify-between text-xs">
+              <span className="text-[#5C6562]">Nội dung → dòng cuối</span>
+              <span className="font-semibold text-[#1C2120] tabular-nums">
+                {layout.listFooterGap.toFixed(1)} dòng
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0.5}
+              max={2.5}
+              step={0.1}
+              value={layout.listFooterGap}
+              onChange={(e) =>
+                onLayoutChange({ ...layout, listFooterGap: Number(e.target.value) })
+              }
+            />
+          </label>
+
+          <label className="flex flex-col gap-1">
+            <div className="flex justify-between text-xs">
+              <span className="text-[#5C6562]">Cỡ chữ chung</span>
+              <span className="font-semibold text-[#1C2120] tabular-nums">
+                {Math.round(layout.fontScale * 100)}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0.78}
+              max={1.22}
+              step={0.02}
+              value={layout.fontScale}
+              onChange={(e) =>
+                onLayoutChange({ ...layout, fontScale: Number(e.target.value) })
+              }
+            />
+          </label>
+        </div>
+
         {showScriptImport ? (
           <div className="pt-4 border-t border-[#E4E2DA] flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -554,105 +653,6 @@ export function BatchStudio({
             </div>
           </div>
         ) : null}
-
-        {/* Shared layout & darkening controls (synced live with Single Studio) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 pt-4 border-t border-[#E4E2DA]">
-          <label className="flex flex-col gap-1">
-            <div className="flex justify-between text-xs">
-              <span className="text-[#5C6562]">Độ phủ tối video</span>
-              <span className="font-semibold text-[#1C2120] tabular-nums">
-                {Math.round(layout.videoDarken * 100)}%
-              </span>
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={0.75}
-              step={0.05}
-              value={layout.videoDarken}
-              onChange={(e) =>
-                onLayoutChange({ ...layout, videoDarken: Number(e.target.value) })
-              }
-            />
-          </label>
-
-          <label className="flex flex-col gap-1">
-            <div className="flex justify-between text-xs">
-              <span className="text-[#5C6562]">Dịch dọc (0% = giữa)</span>
-              <span className="font-semibold text-[#1C2120] tabular-nums">
-                {layout.verticalOffset > 0 ? '+' : ''}
-                {Math.round(layout.verticalOffset * 100)}%
-              </span>
-            </div>
-            <input
-              type="range"
-              min={-0.18}
-              max={0.18}
-              step={0.01}
-              value={layout.verticalOffset}
-              onChange={(e) =>
-                onLayoutChange({ ...layout, verticalOffset: Number(e.target.value) })
-              }
-            />
-          </label>
-
-          <label className="flex flex-col gap-1">
-            <div className="flex justify-between text-xs">
-              <span className="text-[#5C6562]">Tiêu đề → nội dung</span>
-              <span className="font-semibold text-[#1C2120] tabular-nums">
-                {layout.headerListGap.toFixed(1)} dòng
-              </span>
-            </div>
-            <input
-              type="range"
-              min={0.5}
-              max={2.5}
-              step={0.1}
-              value={layout.headerListGap}
-              onChange={(e) =>
-                onLayoutChange({ ...layout, headerListGap: Number(e.target.value) })
-              }
-            />
-          </label>
-
-          <label className="flex flex-col gap-1">
-            <div className="flex justify-between text-xs">
-              <span className="text-[#5C6562]">Nội dung → dòng cuối</span>
-              <span className="font-semibold text-[#1C2120] tabular-nums">
-                {layout.listFooterGap.toFixed(1)} dòng
-              </span>
-            </div>
-            <input
-              type="range"
-              min={0.5}
-              max={2.5}
-              step={0.1}
-              value={layout.listFooterGap}
-              onChange={(e) =>
-                onLayoutChange({ ...layout, listFooterGap: Number(e.target.value) })
-              }
-            />
-          </label>
-
-          <label className="flex flex-col gap-1">
-            <div className="flex justify-between text-xs">
-              <span className="text-[#5C6562]">Cỡ chữ chung</span>
-              <span className="font-semibold text-[#1C2120] tabular-nums">
-                {Math.round(layout.fontScale * 100)}%
-              </span>
-            </div>
-            <input
-              type="range"
-              min={0.78}
-              max={1.22}
-              step={0.02}
-              value={layout.fontScale}
-              onChange={(e) =>
-                onLayoutChange({ ...layout, fontScale: Number(e.target.value) })
-              }
-            />
-          </label>
-        </div>
 
         {/* Action bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#E4E2DA]">
@@ -1109,6 +1109,7 @@ export function BatchStudio({
           onNavigate={(nextIndex) =>
             setPreviewState((prev) => (prev ? { ...prev, index: nextIndex } : null))
           }
+          onUpdateLayout={onLayoutChange}
           onUpdateFontScale={
             previewState.source === 'queue' ? updateItemSectionScale : undefined
           }
