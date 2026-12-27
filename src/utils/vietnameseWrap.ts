@@ -1151,6 +1151,8 @@ export function splitFooterSentences(text: string): string {
     .map((line) =>
       line
         .trim()
+        // Strip leading dash/bullet marker used in source input for footer lines
+        .replace(/^(?:[-–—*+•]\s+)/, '')
         // Insert newline after sentence-ending punctuation (. ! ? …) followed by space + non-digit start
         .replace(/([.!?…]+)[ \t]+(?=[^\s\d])/g, '$1\n')
     )

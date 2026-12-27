@@ -619,7 +619,7 @@ export function EditorPanel({
         <label className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm font-bold text-[#1C2120]">4. Dòng cuối video</span>
-            <span className="text-xs text-[#5C6562]">Vàng kim sáng #FFE047 · Câu hỏi + Lưu (hoặc 1 câu Lưu)</span>
+            <span className="text-xs text-[#5C6562]">Không bắt buộc · Vàng kim sáng #FFE047 (tự bỏ dấu - khi dán)</span>
           </div>
           <textarea
             rows={2}

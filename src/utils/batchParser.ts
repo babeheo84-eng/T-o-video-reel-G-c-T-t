@@ -54,12 +54,13 @@ function looksLikeQuestionLine(line: string): boolean {
 
 /**
  * Checks common Vietnamese closing/CTA phrases so footer lines aren't misread as subtitles or bullets.
+ * Kept intentionally strict so ordinary body tips (e.g. "Áp dụng đúng giờ", "Giữ gìn sức khỏe") stay in items.
  */
 function looksLikeFooter(line: string): boolean {
   const clean = line.trim().toLocaleLowerCase('vi-VN');
   if (!clean) return false;
   if (looksLikeSaveLine(clean)) return true;
-  return /^(chia sẻ|nhắn tin|ghi nhớ|áp dụng|theo dõi|follow|chúc bạn|chúc gia đình|chúc mọi người|chúc cả nhà|bình luận|comment|inbox|liên hệ|đừng quên|hãy lưu|hãy chia sẻ|gửi ngay|tag bạn|làm ngay|giữ gìn|chúc mừng|đón tết|chào đón)/i.test(
+  return /^(chia sẻ|nhắn tin|ghi nhớ|theo dõi|follow|chúc bạn|chúc gia đình|chúc mọi người|chúc cả nhà|bình luận|comment|inbox|liên hệ|đừng quên|hãy lưu|hãy chia sẻ|gửi ngay|tag bạn)/i.test(
     clean
   );
 }
@@ -470,35 +471,50 @@ export function parseSinglePostContent(
 
   const remaining = unlabeledLines.slice(cursor);
 
-  // 3) Resolve footer line(s): supports either 1 single "Lưu..." line OR a 2-line "Câu hỏi? + Lưu..." pair
+  // 3) Resolve optional footer line(s):
+  //    - Some posts have NO footer (leave footer = '' and keep all remaining lines as body items).
+  //    - When footer lines are prefixed with a dash ("- ..."), strip the marker and treat them as footer:
+  //      (a) If body lines are plain (non-bullet) and only the last 1–2 lines are dashed, those trailing dashed lines are the footer.
+  //      (b) Works for both dashed and plain trailing Save / CTA / Question lines (1 line or 2-line Question + Save pair).
   if (!footer && remaining.length > 0) {
-    const last = remaining[remaining.length - 1];
-    const lastIsClearFooter =
-      !last.isBullet &&
-      (looksLikeFooter(last.text) ||
-        (looksLikeQuestionLine(last.text) && remaining.length >= 2));
-    const lastIsCompactTrailingLine =
-      !last.isBullet &&
-      remaining.length >= 3 &&
-      last.text.length <= 72 &&
-      (remaining.some((r) => r.isBullet) || remaining.length >= 4);
+    let trailingBulletCount = 0;
+    for (let i = remaining.length - 1; i >= 0; i -= 1) {
+      if (remaining[i].isBullet) {
+        trailingBulletCount += 1;
+      } else {
+        break;
+      }
+    }
+    const plainPrefixCount = remaining.length - trailingBulletCount;
+    const prefixHasOnlyPlain = remaining.slice(0, plainPrefixCount).every((r) => !r.isBullet);
 
-    if (lastIsClearFooter || lastIsCompactTrailingLine) {
-      footer = last.text;
-      remaining.pop();
+    // (a) Plain body items followed strictly by 1–2 dashed footer lines
+    if (
+      trailingBulletCount >= 1 &&
+      trailingBulletCount <= 2 &&
+      plainPrefixCount >= 1 &&
+      prefixHasOnlyPlain
+    ) {
+      const footerSlice = remaining.splice(plainPrefixCount, trailingBulletCount);
+      footer = footerSlice.map((r) => r.text).join('\n');
+    } else {
+      // (b) Explicit CTA / Save / Question at the end (accepts both dashed "- ..." and plain lines)
+      const last = remaining[remaining.length - 1];
+      const lastIsClearFooter =
+        looksLikeFooter(last.text) || (looksLikeQuestionLine(last.text) && remaining.length >= 2);
 
-      // If there's a non-bullet closing question right before the "Lưu..." line (or "Lưu..." right before question),
-      // keep both lines together in the footer (separated onto 2 lines!) instead of turning the question into a bullet.
-      if (remaining.length >= 1) {
-        const prevLast = remaining[remaining.length - 1];
-        if (!prevLast.isBullet) {
-          if (looksLikeQuestionLine(prevLast.text) && looksLikeSaveLine(footer)) {
-            footer = `${prevLast.text}\n${footer}`;
-            remaining.pop();
-          } else if (looksLikeSaveLine(prevLast.text) && looksLikeQuestionLine(footer)) {
-            footer = `${prevLast.text}\n${footer}`;
-            remaining.pop();
-          } else if (looksLikeQuestionLine(prevLast.text) && looksLikeFooter(footer)) {
+      if (lastIsClearFooter) {
+        footer = last.text;
+        remaining.pop();
+
+        // Keep closing question + Save/CTA pair together on 2 lines inside footer
+        if (remaining.length >= 1) {
+          const prevLast = remaining[remaining.length - 1];
+          if (
+            (looksLikeQuestionLine(prevLast.text) && looksLikeSaveLine(footer)) ||
+            (looksLikeSaveLine(prevLast.text) && looksLikeQuestionLine(footer)) ||
+            (looksLikeQuestionLine(prevLast.text) && looksLikeFooter(footer))
+          ) {
             footer = `${prevLast.text}\n${footer}`;
             remaining.pop();
           }
@@ -566,15 +582,21 @@ export function parseBatchScripts(
 }
 
 export const BATCH_SCRIPT_EXAMPLE = `ĐẾM NGƯỢC TẾT 2027 – TÍNH TỪ HÔM NAY 25/12/2026
-- Hôm nay T6 25/12/2026
-- Còn 43 ngày nữa tới mùng 1 Tết Đinh Mùi
-- Mùng 1 Tết rơi vào T7 06/02/2027
-Nhà bạn đã chuẩn bị gì cho Tết chưa?
-Lưu lại để cùng đếm ngược nhé!
+Hôm nay T6 25/12/2026
+Còn 43 ngày nữa tới mùng 1 Tết Đinh Mùi
+Mùng 1 Tết rơi vào T7 06/02/2027
+- Nhà bạn đã chuẩn bị gì cho Tết chưa?
+- Lưu lại để cùng đếm ngược nhé!
 ---
 Thứ Bảy 06/02/2027
 CÂU KHẤN NGẮN SÁNG MÙNG 1 TẾT
-- Con kính lạy tổ tiên ông bà chứng giám
-- Cầu chúc gia đình năm mới bình an, khỏe mạnh
-- Mọi sự hanh thông, vạn điều như ý
-Lưu lại để sáng mùng 1 đọc nhé`;
+Con kính lạy tổ tiên ông bà chứng giám
+Cầu chúc gia đình năm mới bình an, khỏe mạnh
+Mọi sự hanh thông, vạn điều như ý
+- Lưu lại để sáng mùng 1 đọc nhé
+---
+3 VIỆC NHẸ NHÀNG DỌN NHÀ ĐÓN TẾT
+Làm trước từ cuối tháng 12
+Dọn tủ quần áo và bỏ đồ cũ không dùng tới
+Lau sạch khu vực bếp và bàn ăn
+Sắp xếp lại góc tiếp khách gọn gàng`;

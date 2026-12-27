@@ -451,7 +451,7 @@ export function BatchStudio({
           <div className="pt-4 border-t border-[#E4E2DA] flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-medium text-[#1C2120]">
-                Dán nội dung (<strong>Dòng 1 = tiêu đề chính · Dòng 2 = tiêu đề phụ</strong>; mỗi bài cách nhau bằng dòng trống hoặc <code className="px-1.5 py-0.5 bg-[#F6F5F1] rounded font-mono text-[#1C2120]">---</code>).
+                Dán nội dung (<strong>Dòng 1 = tiêu đề chính · Dòng 2 = tiêu đề phụ · Dòng cuối không bắt buộc, nếu có gõ <code className="px-1 py-0.5 bg-[#F6F5F1] rounded font-mono text-[#1C2120]">- </code> đầu dòng</strong>; mỗi bài cách nhau bằng dòng trống hoặc <code className="px-1.5 py-0.5 bg-[#F6F5F1] rounded font-mono text-[#1C2120]">---</code>).
               </p>
               <button
                 type="button"
@@ -465,7 +465,7 @@ export function BatchStudio({
               rows={6}
               value={scriptText}
               onChange={(e) => setScriptText(e.target.value)}
-              placeholder={'Tiêu đề chính (Dòng 1)\nTiêu đề phụ (Dòng 2)\n- Ý nội dung 1\n- Ý nội dung 2\nDòng cuối video\n\n(Để trống 1 dòng hoặc gõ --- giữa các bài)'}
+              placeholder={'Tiêu đề chính (Dòng 1)\nTiêu đề phụ (Dòng 2)\nÝ nội dung 1\nÝ nội dung 2\n- Câu hỏi cuối bài? (nếu có)\n- Lưu lại nhé! (nếu có)\n\n(Để trống 1 dòng hoặc gõ --- giữa các bài)'}
               className="w-full px-3.5 py-2.5 text-sm font-sans leading-relaxed text-[#1C2120] bg-[#F6F5F1] border border-[#E4E2DA] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#176B5B]/30 focus:border-[#176B5B]"
             />
 
