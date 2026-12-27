@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { EMPTY_BACKDROP_OPTIONS } from '../constants/brand';
 import {
+  AudioTrack,
   EmptyBackdropMode,
   OverlayContent,
   OverlayLayout,
@@ -41,6 +42,8 @@ interface VideoPreviewProps {
   onToggleSafeZones: () => void;
   includeAudio: boolean;
   onToggleIncludeAudio: () => void;
+  selectedAudio?: AudioTrack | null;
+  audioVolume?: number;
 }
 
 // Render preview canvas at crisp 720x1280 (exact 9:16 scale factor of 1080x1920)
@@ -60,9 +63,12 @@ export function VideoPreview({
   onToggleSafeZones,
   includeAudio,
   onToggleIncludeAudio,
+  selectedAudio = null,
+  audioVolume = 1,
 }: VideoPreviewProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const hoaMaiRef = useRef<HTMLImageElement | null>(null);
 
@@ -129,16 +135,42 @@ export function VideoPreview({
   }, [videoSource?.url]);
 
   useEffect(() => {
-    if (!includeAudio) {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (!selectedAudio) {
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+      return;
+    }
+    if (audio.getAttribute('src') !== selectedAudio.url) {
+      audio.src = selectedAudio.url;
+      audio.loop = true;
+      audio.volume = Math.min(1, Math.max(0, audioVolume));
+      audio.muted = isMuted;
+      audio.currentTime = 0;
+      audio.load();
+    }
+    if (isPlaying && !isMuted) {
+      void audio.play().catch(() => {});
+    }
+  }, [selectedAudio?.url]);
+
+  useEffect(() => {
+    if (!includeAudio && !selectedAudio) {
       setIsMuted(true);
     }
-  }, [includeAudio]);
+  }, [includeAudio, selectedAudio]);
 
   useEffect(() => {
     if (videoRef.current) {
       videoRef.current.muted = !includeAudio || isMuted;
     }
-  }, [isMuted, includeAudio]);
+    if (audioRef.current) {
+      audioRef.current.muted = isMuted;
+      audioRef.current.volume = Math.min(1, Math.max(0, audioVolume));
+    }
+  }, [isMuted, includeAudio, audioVolume]);
 
   // Helper to paint a single frame immediately
   const drawSingleFrame = () => {
@@ -195,14 +227,23 @@ export function VideoPreview({
 
   const handleTogglePlay = async () => {
     const video = videoRef.current;
+    const audio = audioRef.current;
     if (!video || !videoSource) return;
 
     if (video.paused || video.ended) {
       if (video.ended) {
         video.currentTime = 0;
+        if (audio && selectedAudio) audio.currentTime = 0;
       }
       try {
         await video.play();
+        if (audio && selectedAudio && !isMuted) {
+          audio.currentTime =
+            selectedAudio.durationSec > 0
+              ? video.currentTime % selectedAudio.durationSec
+              : 0;
+          void audio.play().catch(() => {});
+        }
         setIsPlaying(true);
       } catch {
         video.muted = true;
@@ -212,24 +253,34 @@ export function VideoPreview({
       }
     } else {
       video.pause();
+      audio?.pause();
       setIsPlaying(false);
     }
   };
 
   const handleRestart = () => {
     const video = videoRef.current;
+    const audio = audioRef.current;
     if (!video || !videoSource) return;
     video.currentTime = 0;
+    if (audio && selectedAudio) {
+      audio.currentTime = 0;
+    }
     setCurrentTime(0);
     drawSingleFrame();
   };
 
   const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
     const video = videoRef.current;
+    const audio = audioRef.current;
     const val = Number(e.target.value);
     setCurrentTime(val);
     if (video && videoSource) {
       video.currentTime = val;
+    }
+    if (audio && selectedAudio) {
+      audio.currentTime =
+        selectedAudio.durationSec > 0 ? val % selectedAudio.durationSec : val;
     }
   };
 
@@ -265,9 +316,18 @@ export function VideoPreview({
           drawSingleFrame();
         }}
         onSeeked={() => drawSingleFrame()}
-        onPlay={() => setIsPlaying(true)}
-        onPause={() => setIsPlaying(false)}
+        onPlay={() => {
+          setIsPlaying(true);
+          if (audioRef.current && selectedAudio && !isMuted) {
+            void audioRef.current.play().catch(() => {});
+          }
+        }}
+        onPause={() => {
+          setIsPlaying(false);
+          audioRef.current?.pause();
+        }}
       />
+      <audio ref={audioRef} className="hidden" loop />
 
       <input
         ref={fileInputRef}
@@ -407,22 +467,40 @@ export function VideoPreview({
             <button
               type="button"
               onClick={() => {
-                if (!includeAudio) {
+                if (!includeAudio && !selectedAudio) {
                   onToggleIncludeAudio();
                   setIsMuted(false);
                 } else {
-                  setIsMuted((m) => !m);
+                  setIsMuted((m) => {
+                    const nextMuted = !m;
+                    if (!nextMuted && isPlaying && audioRef.current && selectedAudio) {
+                      void audioRef.current.play().catch(() => {});
+                    }
+                    return nextMuted;
+                  });
                 }
               }}
               className={`w-8 h-8 rounded-md border flex items-center justify-center transition-colors shrink-0 ${
-                !includeAudio
+                !includeAudio && !selectedAudio
                   ? 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
                   : 'border-[#E4E2DA] text-[#1C2120] hover:bg-[#F6F5F1]'
               }`}
-              title={!includeAudio ? 'Clip gốc đang tắt tiếng (bấm để bật lại)' : isMuted ? 'Bật nghe thử' : 'Tắt nghe thử'}
-              aria-label={!includeAudio ? 'Bật lại âm thanh gốc' : isMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}
+              title={
+                !includeAudio && !selectedAudio
+                  ? 'Clip gốc đang tắt tiếng (bấm để bật lại)'
+                  : isMuted
+                    ? 'Bật nghe thử âm thanh'
+                    : 'Tắt nghe thử âm thanh'
+              }
+              aria-label={
+                !includeAudio && !selectedAudio
+                  ? 'Bật lại âm thanh gốc'
+                  : isMuted
+                    ? 'Bật âm thanh'
+                    : 'Tắt âm thanh'
+              }
             >
-              {!includeAudio || isMuted ? (
+              {(!includeAudio && !selectedAudio) || isMuted ? (
                 <VolumeX className="w-3.5 h-3.5" />
               ) : (
                 <Volume2 className="w-3.5 h-3.5" />

@@ -10,8 +10,10 @@ import {
   DEFAULT_OVERLAY_CONTENT,
   DEFAULT_OVERLAY_LAYOUT,
   FIXED_VIDEO_DURATION_SEC,
+  MAX_SAVED_AUDIO_TRACKS,
 } from './constants/brand';
 import {
+  AudioTrack,
   BatchItem,
   ContentPreset,
   EmptyBackdropMode,
@@ -22,6 +24,12 @@ import {
   StudioTab,
   VideoSource,
 } from './types/studio';
+import {
+  deletePersistedAudio,
+  loadAudioFile,
+  loadPersistedAudios,
+  savePersistedAudio,
+} from './utils/audioStorage';
 import { makeId } from './utils/batchParser';
 import { loadVideoFile } from './utils/formatters';
 import { exportReelVideo } from './utils/videoExporter';
@@ -44,6 +52,12 @@ function loadSavedExportSettings(): ExportSettings {
       resolution: parsed.resolution === '720x1280' ? '720x1280' : '1080x1920',
       fps: parsed.fps === 24 ? 24 : 30,
       includeAudio: typeof parsed.includeAudio === 'boolean' ? parsed.includeAudio : true,
+      selectedAudioId:
+        typeof parsed.selectedAudioId === 'string' ? parsed.selectedAudioId : null,
+      audioVolume:
+        typeof parsed.audioVolume === 'number' && Number.isFinite(parsed.audioVolume)
+          ? Math.max(0.1, Math.min(1.5, parsed.audioVolume))
+          : 1,
       fixedDurationSec: FIXED_VIDEO_DURATION_SEC,
       fallbackDurationSec: FIXED_VIDEO_DURATION_SEC,
     };
@@ -117,6 +131,7 @@ export default function App() {
   const [exportSettings, setExportSettings] = useState<ExportSettings>(loadSavedExportSettings);
   const [videoSource, setVideoSource] = useState<VideoSource | null>(null);
   const [isVideoSaved, setIsVideoSaved] = useState(false);
+  const [savedAudios, setSavedAudios] = useState<AudioTrack[]>([]);
   const [emptyBackdropMode, setEmptyBackdropMode] =
     useState<EmptyBackdropMode>('studio-neutral');
   const [showSafeZones, setShowSafeZones] = useState(false);
@@ -166,7 +181,7 @@ export default function App() {
     }));
   };
 
-  // Restore previously uploaded video from IndexedDB on startup
+  // Restore previously uploaded video and up to 3 saved audio tracks from IndexedDB on startup
   useEffect(() => {
     let active = true;
     void loadPersistedVideo().then((saved) => {
@@ -179,10 +194,22 @@ export default function App() {
         setIsVideoSaved(true);
       }
     });
+    void loadPersistedAudios().then((tracks) => {
+      if (!active) {
+        tracks.forEach((t) => URL.revokeObjectURL(t.url));
+        return;
+      }
+      setSavedAudios(tracks);
+    });
     return () => {
       active = false;
     };
   }, []);
+
+  const selectedAudioId = exportSettings.selectedAudioId ?? null;
+  const audioVolume = exportSettings.audioVolume ?? 1;
+  const selectedAudioTrack =
+    savedAudios.find((t) => t.id === selectedAudioId) ?? null;
 
   const showTransientNotice = (type: 'success' | 'error', text: string) => {
     setNotice({ type, text });
@@ -236,6 +263,64 @@ export default function App() {
     showTransientNotice('success', 'Đã xóa video đã lưu.');
   };
 
+  const handleUploadAudio = async (file: File) => {
+    if (savedAudios.length >= MAX_SAVED_AUDIO_TRACKS) {
+      showTransientNotice(
+        'error',
+        `Đã lưu tối đa ${MAX_SAVED_AUDIO_TRACKS} âm thanh. Vui lòng xóa bớt 1 bản trước khi thêm mới.`
+      );
+      return;
+    }
+    try {
+      const track = await loadAudioFile(file);
+      try {
+        await savePersistedAudio(track);
+        setSavedAudios((prev) => [...prev, track]);
+        setExportSettings((prev) => ({
+          ...prev,
+          selectedAudioId: track.id,
+        }));
+        showTransientNotice('success', `Đã lưu âm thanh "${track.name}" để dùng cho lần sau.`);
+      } catch (saveErr) {
+        URL.revokeObjectURL(track.url);
+        showTransientNotice(
+          'error',
+          saveErr instanceof Error
+            ? saveErr.message
+            : 'Không thể lưu âm thanh vào bộ nhớ trình duyệt.'
+        );
+      }
+    } catch (err) {
+      showTransientNotice(
+        'error',
+        err instanceof Error ? err.message : 'Không thể đọc tệp âm thanh đã chọn.'
+      );
+    }
+  };
+
+  const handleDeleteAudio = (id: string) => {
+    const target = savedAudios.find((t) => t.id === id);
+    if (!target) return;
+    setSavedAudios((prev) => prev.filter((t) => t.id !== id));
+    if (exportSettings.selectedAudioId === id) {
+      setExportSettings((prev) => ({ ...prev, selectedAudioId: null }));
+    }
+    URL.revokeObjectURL(target.url);
+    void deletePersistedAudio(id);
+    showTransientNotice('success', `Đã xóa âm thanh "${target.name}".`);
+  };
+
+  const handleSelectAudio = (id: string | null) => {
+    setExportSettings((prev) => ({ ...prev, selectedAudioId: id }));
+  };
+
+  const handleAudioVolumeChange = (volume: number) => {
+    setExportSettings((prev) => ({
+      ...prev,
+      audioVolume: Math.max(0.1, Math.min(1.5, volume)),
+    }));
+  };
+
   const handleExportSingle = async () => {
     if (isExporting) return;
     setIsExporting(true);
@@ -252,6 +337,8 @@ export default function App() {
         content,
         layout,
         settings: exportSettings,
+        audioTrack: selectedAudioTrack,
+        audioVolume,
         emptyBackdropMode,
         signal: controller.signal,
         onProgress: (progress, statusText) => {
@@ -473,6 +560,8 @@ export default function App() {
                 onToggleSafeZones={() => setShowSafeZones((v) => !v)}
                 includeAudio={exportSettings.includeAudio}
                 onToggleIncludeAudio={handleToggleIncludeAudio}
+                selectedAudio={selectedAudioTrack}
+                audioVolume={audioVolume}
               />
             </div>
 
@@ -498,6 +587,13 @@ export default function App() {
                 onAddToBatch={handleAddCurrentToBatch}
                 onSaveToBatch={handleSaveToBatch}
                 onCancelBatchEdit={() => setEditingBatchId(null)}
+                savedAudios={savedAudios}
+                selectedAudioId={selectedAudioId}
+                audioVolume={audioVolume}
+                onUploadAudio={handleUploadAudio}
+                onSelectAudio={handleSelectAudio}
+                onDeleteAudio={handleDeleteAudio}
+                onAudioVolumeChange={handleAudioVolumeChange}
               />
             </div>
           </div>
@@ -510,6 +606,13 @@ export default function App() {
             exportSettings={exportSettings}
             defaultContent={content}
             emptyBackdropMode={emptyBackdropMode}
+            savedAudios={savedAudios}
+            selectedAudioId={selectedAudioId}
+            audioVolume={audioVolume}
+            onUploadAudio={handleUploadAudio}
+            onSelectAudio={handleSelectAudio}
+            onDeleteAudio={handleDeleteAudio}
+            onAudioVolumeChange={handleAudioVolumeChange}
             onItemsChange={setBatchItems}
             onLayoutChange={setLayout}
             onLoadItemToEditor={handleLoadItemToEditor}

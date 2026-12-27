@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { DEFAULT_SECTION_FONT_SCALES } from '../constants/brand';
 import {
+  AudioTrack,
   EmptyBackdropMode,
   OverlayContent,
   OverlayLayout,
@@ -41,6 +42,8 @@ interface BatchPreviewModalProps {
   layout: OverlayLayout;
   emptyBackdropMode: EmptyBackdropMode;
   includeAudio: boolean;
+  selectedAudio?: AudioTrack | null;
+  audioVolume?: number;
   onClose: () => void;
   onNavigate: (nextIndex: number) => void;
   onUpdateLayout?: (next: OverlayLayout) => void;
@@ -60,6 +63,8 @@ export function BatchPreviewModal({
   layout,
   emptyBackdropMode,
   includeAudio,
+  selectedAudio = null,
+  audioVolume = 1,
   onClose,
   onNavigate,
   onUpdateLayout,
@@ -73,6 +78,7 @@ export function BatchPreviewModal({
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const hoaMaiRef = useRef<HTMLImageElement | null>(null);
 
   const [isPlaying, setIsPlaying] = useState(false);
@@ -179,6 +185,32 @@ export function BatchPreviewModal({
     }
   }, [effectiveVideo?.url, includeAudio]);
 
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (!selectedAudio) {
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+      return;
+    }
+    if (audio.getAttribute('src') !== selectedAudio.url) {
+      audio.src = selectedAudio.url;
+      audio.loop = true;
+      audio.volume = Math.min(1, Math.max(0, audioVolume));
+      audio.currentTime = 0;
+      audio.load();
+    } else {
+      audio.volume = Math.min(1, Math.max(0, audioVolume));
+    }
+  }, [selectedAudio?.url, audioVolume]);
+
+  useEffect(() => {
+    return () => {
+      audioRef.current?.pause();
+    };
+  }, []);
+
   // Repaint on any content, font scale, layout, safe-zone, or asset change
   useEffect(() => {
     drawFrame();
@@ -213,6 +245,13 @@ export function BatchPreviewModal({
       video.muted = !includeAudio;
       try {
         await video.play();
+        if (audioRef.current && selectedAudio) {
+          audioRef.current.currentTime =
+            selectedAudio.durationSec > 0
+              ? video.currentTime % selectedAudio.durationSec
+              : 0;
+          void audioRef.current.play().catch(() => {});
+        }
         setIsPlaying(true);
       } catch {
         video.muted = true;
@@ -221,6 +260,7 @@ export function BatchPreviewModal({
       }
     } else {
       video.pause();
+      audioRef.current?.pause();
       setIsPlaying(false);
     }
   };
@@ -292,6 +332,7 @@ export function BatchPreviewModal({
               onLoadedData={() => drawFrame()}
               onSeeked={() => drawFrame()}
             />
+            <audio ref={audioRef} className="hidden" loop />
 
             <div className="w-[270px] sm:w-[300px] aspect-[9/16] rounded-xl overflow-hidden bg-[#1C2120] ring-1 ring-[#E4E2DA] shadow-lg">
               <canvas

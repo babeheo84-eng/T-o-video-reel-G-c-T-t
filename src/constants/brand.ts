@@ -84,11 +84,14 @@ export const DEFAULT_OVERLAY_LAYOUT: OverlayLayout = {
 };
 
 export const FIXED_VIDEO_DURATION_SEC = 12;
+export const MAX_SAVED_AUDIO_TRACKS = 3;
 
 export const DEFAULT_EXPORT_SETTINGS: ExportSettings = {
   resolution: '1080x1920',
   fps: 30,
   includeAudio: true,
+  selectedAudioId: null,
+  audioVolume: 1,
   fixedDurationSec: FIXED_VIDEO_DURATION_SEC,
   fallbackDurationSec: FIXED_VIDEO_DURATION_SEC,
 };

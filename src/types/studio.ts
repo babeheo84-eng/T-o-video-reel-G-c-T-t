@@ -52,10 +52,25 @@ export interface ExportSettings {
   resolution: ExportResolution;
   fps: ExportFps;
   includeAudio: boolean;
+  /** Currently selected saved audio track ID applied to both Single & Batch exports (null = none) */
+  selectedAudioId?: string | null;
+  /** Volume multiplier for the added audio track (0..1.5, default 1) */
+  audioVolume?: number;
   /** Fixed output duration in seconds (loops shorter source videos, trims longer ones) */
   fixedDurationSec: number;
   /** Fallback duration (seconds) when exporting without a source video */
   fallbackDurationSec: number;
+}
+
+export interface AudioTrack {
+  id: string;
+  file: File;
+  url: string;
+  name: string;
+  sizeBytes: number;
+  durationSec: number;
+  mimeType: string;
+  savedAt: number;
 }
 
 export interface VideoSource {

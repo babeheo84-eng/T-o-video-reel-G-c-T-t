@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { DEFAULT_OVERLAY_CONTENT, DEFAULT_SECTION_FONT_SCALES } from '../constants/brand';
 import {
+  AudioTrack,
   BatchItem,
   EmptyBackdropMode,
   ExportedVideoResult,
@@ -31,6 +32,7 @@ import {
 import { BATCH_SCRIPT_EXAMPLE, makeId, parseBatchScripts } from '../utils/batchParser';
 import { formatBytes, loadVideoFile, triggerBlobDownload } from '../utils/formatters';
 import { exportReelVideo } from '../utils/videoExporter';
+import { AudioLibraryPanel } from './AudioLibraryPanel';
 import { BatchPreviewModal } from './BatchPreviewModal';
 
 interface BatchStudioProps {
@@ -48,6 +50,13 @@ interface BatchStudioProps {
   onUploadSharedVideo: (file: File) => void;
   onRemoveSharedVideo?: () => void;
   onToggleIncludeAudio?: () => void;
+  savedAudios: AudioTrack[];
+  selectedAudioId: string | null;
+  audioVolume: number;
+  onUploadAudio: (file: File) => void;
+  onSelectAudio: (id: string | null) => void;
+  onDeleteAudio: (id: string) => void;
+  onAudioVolumeChange: (volume: number) => void;
 }
 
 export function BatchStudio({
@@ -65,7 +74,16 @@ export function BatchStudio({
   onUploadSharedVideo,
   onRemoveSharedVideo,
   onToggleIncludeAudio,
+  savedAudios,
+  selectedAudioId,
+  audioVolume,
+  onUploadAudio,
+  onSelectAudio,
+  onDeleteAudio,
+  onAudioVolumeChange,
 }: BatchStudioProps) {
+  const selectedAudioTrack =
+    savedAudios.find((t) => t.id === selectedAudioId) ?? null;
   const multiVideoInputRef = useRef<HTMLInputElement | null>(null);
   const sharedVideoInputRef = useRef<HTMLInputElement | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -242,6 +260,8 @@ export function BatchStudio({
           content: target.content,
           layout,
           settings: exportSettings,
+          audioTrack: selectedAudioTrack,
+          audioVolume,
           emptyBackdropMode,
           signal: controller.signal,
           onProgress: (progress) => {
@@ -546,6 +566,20 @@ export function BatchStudio({
           </label>
         </div>
 
+        {/* Saved audio library (max 3 tracks, synced live with Single Studio) */}
+        <div className="pt-4 border-t border-[#E4E2DA]">
+          <AudioLibraryPanel
+            tracks={savedAudios}
+            selectedAudioId={selectedAudioId}
+            audioVolume={audioVolume}
+            onUploadAudio={onUploadAudio}
+            onSelectAudio={onSelectAudio}
+            onDeleteAudio={onDeleteAudio}
+            onVolumeChange={onAudioVolumeChange}
+            compact
+          />
+        </div>
+
         {showScriptImport ? (
           <div className="pt-4 border-t border-[#E4E2DA] flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -658,7 +692,8 @@ export function BatchStudio({
         <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#E4E2DA]">
           <span className="text-xs text-[#5C6562] tabular-nums">
             Áp dụng chung với Video đơn · {exportSettings.resolution.replace('x', '×')} · {exportSettings.fps} FPS ·{' '}
-            {exportSettings.includeAudio ? 'Giữ âm thanh gốc' : 'Không âm thanh'}
+            {exportSettings.includeAudio ? 'Giữ tiếng clip gốc' : 'Tắt tiếng clip gốc'}
+            {selectedAudioTrack ? ` · Nhạc nền: ${selectedAudioTrack.name}` : ''}
           </span>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -1105,6 +1140,8 @@ export function BatchStudio({
           layout={layout}
           emptyBackdropMode={emptyBackdropMode}
           includeAudio={exportSettings.includeAudio}
+          selectedAudio={selectedAudioTrack}
+          audioVolume={audioVolume}
           onClose={() => setPreviewState(null)}
           onNavigate={(nextIndex) =>
             setPreviewState((prev) => (prev ? { ...prev, index: nextIndex } : null))

@@ -22,6 +22,7 @@ import {
   DEFAULT_SECTION_FONT_SCALES,
 } from '../constants/brand';
 import {
+  AudioTrack,
   ExportFps,
   ExportResolution,
   ExportSettings,
@@ -38,6 +39,7 @@ import {
   splitTitleByDash,
   stripBulletMarker,
 } from '../utils/batchParser';
+import { AudioLibraryPanel } from './AudioLibraryPanel';
 import { HoaMaiIcon } from './HoaMaiIcon';
 
 interface EditorPanelProps {
@@ -60,6 +62,13 @@ interface EditorPanelProps {
   onAddToBatch: () => void;
   onSaveToBatch?: () => void;
   onCancelBatchEdit?: () => void;
+  savedAudios: AudioTrack[];
+  selectedAudioId: string | null;
+  audioVolume: number;
+  onUploadAudio: (file: File) => void;
+  onSelectAudio: (id: string | null) => void;
+  onDeleteAudio: (id: string) => void;
+  onAudioVolumeChange: (volume: number) => void;
 }
 
 export function EditorPanel({
@@ -82,6 +91,13 @@ export function EditorPanel({
   onAddToBatch,
   onSaveToBatch,
   onCancelBatchEdit,
+  savedAudios,
+  selectedAudioId,
+  audioVolume,
+  onUploadAudio,
+  onSelectAudio,
+  onDeleteAudio,
+  onAudioVolumeChange,
 }: EditorPanelProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [showBulkPaste, setShowBulkPaste] = useState(false);
@@ -372,6 +388,18 @@ export function EditorPanel({
               </>
             )}
           </button>
+        </div>
+
+        <div className="pt-3 border-t border-[#E4E2DA]">
+          <AudioLibraryPanel
+            tracks={savedAudios}
+            selectedAudioId={selectedAudioId}
+            audioVolume={audioVolume}
+            onUploadAudio={onUploadAudio}
+            onSelectAudio={onSelectAudio}
+            onDeleteAudio={onDeleteAudio}
+            onVolumeChange={onAudioVolumeChange}
+          />
         </div>
       </section>
 

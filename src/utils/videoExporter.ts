@@ -1,6 +1,7 @@
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
 import { FIXED_VIDEO_DURATION_SEC } from '../constants/brand';
 import {
+  AudioTrack,
   EmptyBackdropMode,
   ExportedVideoResult,
   ExportSettings,
@@ -23,6 +24,8 @@ export interface ExportVideoParams {
   content: OverlayContent;
   layout: OverlayLayout;
   settings: ExportSettings;
+  audioTrack?: AudioTrack | null;
+  audioVolume?: number;
   emptyBackdropMode?: EmptyBackdropMode;
   onProgress?: (progress: number, statusText: string) => void;
   signal?: AbortSignal;
@@ -200,6 +203,98 @@ function pickMediaRecorderMimeType(): { mimeType: string; extension: 'mp4' | 'we
 }
 
 /**
+ * Decodes optional clip audio and/or added music track and renders a single exact-duration
+ * looped stereo AudioBuffer via OfflineAudioContext (handles mismatched sample rates cleanly).
+ */
+async function buildMixedAudioBuffer(
+  clipFile: File | null,
+  includeClipAudio: boolean,
+  musicTrack: AudioTrack | null,
+  musicVolume: number,
+  durationSec: number
+): Promise<AudioBuffer | null> {
+  const wantClip = Boolean(clipFile && includeClipAudio);
+  const wantMusic = Boolean(musicTrack);
+  if (!wantClip && !wantMusic) return null;
+
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  const OfflineCtx =
+    window.OfflineAudioContext ||
+    (window as unknown as { webkitOfflineAudioContext: typeof OfflineAudioContext })
+      .webkitOfflineAudioContext;
+  if (!AudioCtx || !OfflineCtx) return null;
+
+  const decodeCtx = new AudioCtx();
+  let clipBuffer: AudioBuffer | null = null;
+  let musicBuffer: AudioBuffer | null = null;
+
+  try {
+    if (wantClip && clipFile) {
+      try {
+        const arr = await clipFile.arrayBuffer();
+        clipBuffer = await decodeCtx.decodeAudioData(arr.slice(0));
+      } catch {
+        clipBuffer = null;
+      }
+    }
+    if (wantMusic && musicTrack) {
+      try {
+        const arr = await musicTrack.file.arrayBuffer();
+        musicBuffer = await decodeCtx.decodeAudioData(arr.slice(0));
+      } catch {
+        musicBuffer = null;
+      }
+    }
+  } finally {
+    await decodeCtx.close().catch(() => {});
+  }
+
+  if (!clipBuffer && !musicBuffer) return null;
+
+  const targetSampleRate = clipBuffer?.sampleRate || musicBuffer?.sampleRate || 48000;
+  const targetChannels = 2;
+  const totalFrames = Math.max(1, Math.floor(durationSec * targetSampleRate));
+
+  const offline = new OfflineCtx(targetChannels, totalFrames, targetSampleRate);
+
+  if (clipBuffer) {
+    const src = offline.createBufferSource();
+    src.buffer = clipBuffer;
+    src.loop = true;
+    src.connect(offline.destination);
+    src.start(0);
+  }
+
+  if (musicBuffer) {
+    const src = offline.createBufferSource();
+    src.buffer = musicBuffer;
+    src.loop = true;
+    const gain = offline.createGain();
+    gain.gain.value = Math.max(0, Math.min(1.5, musicVolume));
+    src.connect(gain);
+    gain.connect(offline.destination);
+    src.start(0);
+  }
+
+  const rendered = await offline.startRendering();
+
+  // Gentle soft clamp when mixing two sources or boosting volume above 100%
+  if ((clipBuffer && musicBuffer) || (musicBuffer && musicVolume > 1)) {
+    for (let ch = 0; ch < rendered.numberOfChannels; ch++) {
+      const data = rendered.getChannelData(ch);
+      for (let i = 0; i < data.length; i++) {
+        if (data[i] > 0.98) data[i] = 0.98;
+        else if (data[i] < -0.98) data[i] = -0.98;
+      }
+    }
+  }
+
+  return rendered;
+}
+
+/**
  * Primary fast frame-accurate exporter using WebCodecs + mp4-muxer (H.264 + optional AAC MP4).
  */
 async function exportWithWebCodecsMp4(
@@ -209,7 +304,17 @@ async function exportWithWebCodecsMp4(
   hoaMaiImg: HTMLImageElement | null,
   videoConfig: VideoEncoderConfig
 ): Promise<ExportedVideoResult> {
-  const { videoSource, content, layout, settings, emptyBackdropMode = 'studio-neutral', onProgress, signal } = params;
+  const {
+    videoSource,
+    content,
+    layout,
+    settings,
+    audioTrack = null,
+    audioVolume = 1,
+    emptyBackdropMode = 'studio-neutral',
+    onProgress,
+    signal,
+  } = params;
   const fps = settings.fps;
 
   let videoEl: HTMLVideoElement | null = null;
@@ -220,40 +325,37 @@ async function exportWithWebCodecsMp4(
     onProgress?.(4, 'Đang nạp video nguồn...');
     videoEl = await loadExportVideoElement(videoSource.url);
     throwIfAborted(signal);
-
-    // Try decoding source audio for AAC muxing inside MP4
-    if (settings.includeAudio) {
-      try {
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        if (AudioCtx) {
-          const arrayBuf = await videoSource.file.arrayBuffer();
-          const audioCtx = new AudioCtx();
-          try {
-            const decoded = await audioCtx.decodeAudioData(arrayBuf.slice(0));
-            const channels = Math.min(2, decoded.numberOfChannels);
-            const candidateAac = await detectSupportedAacConfig(decoded.sampleRate, channels);
-            if (candidateAac) {
-              audioBuffer = decoded;
-              audioConfig = candidateAac;
-            }
-          } finally {
-            await audioCtx.close().catch(() => {});
-          }
-        }
-      } catch {
-        // Video may have no audio track or unsupported audio codec — continue cleanly without audio
-        audioBuffer = null;
-        audioConfig = null;
-      }
-    }
   }
 
   const sourceDurationSec = videoEl
     ? Math.max(0.2, Number.isFinite(videoEl.duration) && videoEl.duration > 0 ? videoEl.duration : videoSource?.durationSec ?? FIXED_VIDEO_DURATION_SEC)
     : 0;
   const durationSec = Math.max(1, settings.fixedDurationSec || FIXED_VIDEO_DURATION_SEC);
+
+  // Decode & mix original clip audio (if unmuted) + optional saved background music track
+  if ((videoSource && settings.includeAudio) || audioTrack) {
+    onProgress?.(7, 'Đang xử lý & trộn âm thanh...');
+    try {
+      const mixed = await buildMixedAudioBuffer(
+        videoSource?.file ?? null,
+        settings.includeAudio,
+        audioTrack,
+        audioVolume,
+        durationSec
+      );
+      if (mixed) {
+        const channels = Math.min(2, mixed.numberOfChannels);
+        const candidateAac = await detectSupportedAacConfig(mixed.sampleRate, channels);
+        if (candidateAac) {
+          audioBuffer = mixed;
+          audioConfig = candidateAac;
+        }
+      }
+    } catch {
+      audioBuffer = null;
+      audioConfig = null;
+    }
+  }
 
   const totalFrames = Math.max(1, Math.round(durationSec * fps));
   const canvas = document.createElement('canvas');
@@ -427,7 +529,17 @@ async function exportWithMediaRecorder(
   height: number,
   hoaMaiImg: HTMLImageElement | null
 ): Promise<ExportedVideoResult> {
-  const { videoSource, content, layout, settings, emptyBackdropMode = 'studio-neutral', onProgress, signal } = params;
+  const {
+    videoSource,
+    content,
+    layout,
+    settings,
+    audioTrack = null,
+    audioVolume = 1,
+    emptyBackdropMode = 'studio-neutral',
+    onProgress,
+    signal,
+  } = params;
   const fps = settings.fps;
 
   const canvas = document.createElement('canvas');
@@ -438,8 +550,26 @@ async function exportWithMediaRecorder(
 
   const { mimeType, extension } = pickMediaRecorderMimeType();
   let videoEl: HTMLVideoElement | null = null;
+  let audioEl: HTMLAudioElement | null = null;
   let audioCtx: AudioContext | null = null;
   const combinedStream = canvas.captureStream(fps);
+
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  let destNode: MediaStreamAudioDestinationNode | null = null;
+
+  const ensureAudioGraph = (): { ctx: AudioContext; dest: MediaStreamAudioDestinationNode } | null => {
+    if (!AudioCtx) return null;
+    if (!audioCtx || !destNode) {
+      audioCtx = new AudioCtx();
+      destNode = audioCtx.createMediaStreamDestination();
+      for (const track of destNode.stream.getAudioTracks()) {
+        combinedStream.addTrack(track);
+      }
+    }
+    return { ctx: audioCtx, dest: destNode };
+  };
 
   if (videoSource) {
     videoEl = await loadExportVideoElement(videoSource.url);
@@ -447,23 +577,36 @@ async function exportWithMediaRecorder(
 
     if (settings.includeAudio) {
       try {
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        if (AudioCtx) {
-          audioCtx = new AudioCtx();
-          const sourceNode = audioCtx.createMediaElementSource(videoEl);
-          const destNode = audioCtx.createMediaStreamDestination();
-          sourceNode.connect(destNode);
+        const graph = ensureAudioGraph();
+        if (graph) {
+          const sourceNode = graph.ctx.createMediaElementSource(videoEl);
+          sourceNode.connect(graph.dest);
           // Do NOT connect to speakers during export so batch renders remain silent
-          for (const track of destNode.stream.getAudioTracks()) {
-            combinedStream.addTrack(track);
-          }
           videoEl.muted = false;
         }
       } catch {
         videoEl.muted = true;
       }
+    }
+  }
+
+  if (audioTrack) {
+    try {
+      const graph = ensureAudioGraph();
+      if (graph) {
+        audioEl = document.createElement('audio');
+        audioEl.src = audioTrack.url;
+        audioEl.loop = true;
+        audioEl.preload = 'auto';
+        audioEl.crossOrigin = 'anonymous';
+        const musicNode = graph.ctx.createMediaElementSource(audioEl);
+        const gainNode = graph.ctx.createGain();
+        gainNode.gain.value = Math.max(0, Math.min(1.5, audioVolume));
+        musicNode.connect(gainNode);
+        gainNode.connect(graph.dest);
+      }
+    } catch {
+      audioEl = null;
     }
   }
 
@@ -517,6 +660,10 @@ async function exportWithMediaRecorder(
       if (videoEl) {
         videoEl.pause();
         videoEl.src = '';
+      }
+      if (audioEl) {
+        audioEl.pause();
+        audioEl.src = '';
       }
       if (audioCtx) {
         void audioCtx.close().catch(() => {});
@@ -597,6 +744,10 @@ async function exportWithMediaRecorder(
 
       rafId = requestAnimationFrame(tick);
     };
+
+    if (audioEl) {
+      void audioEl.play().catch(() => {});
+    }
 
     if (videoEl) {
       videoEl.play().then(() => {
