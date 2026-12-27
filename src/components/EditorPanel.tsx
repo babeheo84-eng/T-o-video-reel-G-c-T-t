@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import {
   BRAND_COLORS,
+  DEFAULT_OVERLAY_CONTENT,
   DEFAULT_OVERLAY_LAYOUT,
   DEFAULT_SECTION_FONT_SCALES,
 } from '../constants/brand';
@@ -159,7 +160,10 @@ export function EditorPanel({
 
   const applyFullPostPaste = () => {
     if (!fullPostText.trim()) return;
-    const parsed = parseSinglePostContent(fullPostText, content.badgeText || 'BÍCH NGỌC');
+    const parsed = parseSinglePostContent(
+      fullPostText,
+      content.badgeText || DEFAULT_OVERLAY_CONTENT.badgeText
+    );
     onContentChange({
       ...parsed,
       showBadgeFlowers: content.showBadgeFlowers,
@@ -197,7 +201,10 @@ export function EditorPanel({
     // If pasting a full multi-line post (3+ lines), auto-populate all fields cleanly
     if (lines.length >= 3) {
       e.preventDefault();
-      const parsed = parseSinglePostContent(normalized, content.badgeText || 'BÍCH NGỌC');
+      const parsed = parseSinglePostContent(
+        normalized,
+        content.badgeText || DEFAULT_OVERLAY_CONTENT.badgeText
+      );
       onContentChange({
         ...parsed,
         showBadgeFlowers: content.showBadgeFlowers,
@@ -439,7 +446,7 @@ export function EditorPanel({
               type="text"
               value={content.badgeText}
               onChange={(e) => onContentChange({ ...content, badgeText: e.target.value })}
-              placeholder="BÍCH NGỌC"
+              placeholder={DEFAULT_OVERLAY_CONTENT.badgeText}
               className="w-full px-3.5 py-2 text-sm font-semibold text-[#1C2120] bg-[#F6F5F1] border border-[#E4E2DA] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#176B5B]/30 focus:border-[#176B5B]"
             />
           </label>
@@ -483,7 +490,7 @@ export function EditorPanel({
 
         <label className="flex flex-col gap-1.5">
           <span className="text-xs font-medium text-[#5C6562]">
-            Tiêu đề phụ (in hoa · vàng kim sáng #FFE047 · tự xuống dòng nếu có 2 câu)
+            Tiêu đề phụ (dòng 1 in hoa · dòng 2 viết thường, hoa đầu dòng · #FFE047)
           </span>
           <textarea
             rows={2}
@@ -664,7 +671,7 @@ export function EditorPanel({
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-2.5">
                 <label className="flex flex-col gap-1">
                   <div className="flex justify-between text-xs">
-                    <span className="text-[#5C6562]">Nhãn BÍCH NGỌC</span>
+                    <span className="text-[#5C6562]">Nhãn {DEFAULT_OVERLAY_CONTENT.badgeText}</span>
                     <span className="font-semibold text-[#1C2120] tabular-nums">
                       {Math.round(fontScales.badge * 100)}%
                     </span>

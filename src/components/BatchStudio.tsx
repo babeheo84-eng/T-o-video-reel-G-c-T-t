@@ -17,7 +17,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { DEFAULT_SECTION_FONT_SCALES } from '../constants/brand';
+import { DEFAULT_OVERLAY_CONTENT, DEFAULT_SECTION_FONT_SCALES } from '../constants/brand';
 import {
   BatchItem,
   EmptyBackdropMode,
@@ -122,7 +122,7 @@ export function BatchStudio({
   };
 
   const previewParsed = useMemo(
-    () => parseBatchScripts(scriptText, defaultContent.badgeText || 'BÍCH NGỌC'),
+    () => parseBatchScripts(scriptText, defaultContent.badgeText || DEFAULT_OVERLAY_CONTENT.badgeText),
     [scriptText, defaultContent.badgeText]
   );
 
@@ -177,7 +177,10 @@ export function BatchStudio({
   };
 
   const handleImportScripts = (startImmediately = false) => {
-    const parsed = parseBatchScripts(scriptText, defaultContent.badgeText || 'BÍCH NGỌC');
+    const parsed = parseBatchScripts(
+      scriptText,
+      defaultContent.badgeText || DEFAULT_OVERLAY_CONTENT.badgeText
+    );
     if (parsed.length === 0) {
       setBatchSuccess(null);
       setBatchError('Chưa nhận diện được bài viết nào. Vui lòng dán nội dung bài viết vào khung.');

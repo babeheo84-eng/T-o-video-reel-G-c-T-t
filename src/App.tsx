@@ -58,8 +58,13 @@ function loadSavedContent(): OverlayContent {
     if (!raw) return DEFAULT_OVERLAY_CONTENT;
     const parsed = JSON.parse(raw) as Partial<OverlayContent>;
     if (!parsed || typeof parsed.title !== 'string') return DEFAULT_OVERLAY_CONTENT;
+    const rawBadge = typeof parsed.badgeText === 'string' ? parsed.badgeText.trim() : '';
+    const migratedBadge =
+      !rawBadge || rawBadge.toLocaleUpperCase('vi-VN') === 'BÍCH NGỌC'
+        ? DEFAULT_OVERLAY_CONTENT.badgeText
+        : parsed.badgeText!;
     return {
-      badgeText: typeof parsed.badgeText === 'string' ? parsed.badgeText : 'BÍCH NGỌC',
+      badgeText: migratedBadge,
       showBadgeFlowers:
         typeof parsed.showBadgeFlowers === 'boolean' ? parsed.showBadgeFlowers : true,
       title: parsed.title,

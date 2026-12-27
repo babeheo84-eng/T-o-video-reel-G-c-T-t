@@ -48,7 +48,7 @@ export function ExportResultModal({ result, onClose }: ExportResultModalProps) {
 
           <div className="flex flex-col gap-4">
             <p className="text-sm text-[#5C6562] leading-relaxed">
-              Kiểm tra trực tiếp màu sắc nhãn <strong className="text-[#1C2120]">BÍCH NGỌC</strong>, biểu tượng hoa mai vàng champagne, font chữ tiếng Việt và vị trí các dòng trên bản phát lại bên trái trước khi tải về.
+              Kiểm tra trực tiếp màu sắc nhãn <strong className="text-[#1C2120]">Góc Tết Nhà Ngọc</strong>, biểu tượng hoa mai vàng champagne, font chữ tiếng Việt và vị trí các dòng trên bản phát lại bên trái trước khi tải về.
             </p>
 
             <div className="border-t border-[#E4E2DA] divide-y divide-[#E4E2DA] text-sm">

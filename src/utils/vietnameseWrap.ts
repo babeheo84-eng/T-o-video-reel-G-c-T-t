@@ -1157,3 +1157,35 @@ export function splitFooterSentences(text: string): string {
     .filter(Boolean)
     .join('\n');
 }
+
+/**
+ * Converts a Vietnamese line to sentence case: lowercase everything except
+ * the first alphabetic letter (Unicode-safe for Đ, Ă, Â, Ê, Ô, Ơ, Ư, etc.).
+ */
+export function toSentenceCaseVi(line: string): string {
+  const trimmed = line.trim();
+  if (!trimmed) return '';
+  const lower = trimmed.toLocaleLowerCase('vi-VN');
+  const chars = Array.from(lower);
+  const firstLetterIdx = chars.findIndex((ch) => /\p{L}/u.test(ch));
+  if (firstLetterIdx === -1) return lower;
+  chars[firstLetterIdx] = chars[firstLetterIdx].toLocaleUpperCase('vi-VN');
+  return chars.join('');
+}
+
+/**
+ * Formats subtitle paragraphs/sentences:
+ * - Line 1 (first sentence): ALL UPPERCASE
+ * - Line 2+ (subsequent sentences/lines): sentence case (only first letter capitalized)
+ */
+export function formatSubtitleParagraphs(rawSubtitle: string): string[] {
+  const split = splitFooterSentences(rawSubtitle);
+  if (!split) return [];
+  return split
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line, idx) =>
+      idx === 0 ? line.toLocaleUpperCase('vi-VN') : toSentenceCaseVi(line)
+    );
+}

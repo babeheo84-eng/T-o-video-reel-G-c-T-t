@@ -49,7 +49,7 @@ export const HOA_MAI_DATA_URI = `data:image/svg+xml;charset=utf-8,${encodeURICom
 )}`;
 
 export const DEFAULT_OVERLAY_CONTENT: OverlayContent = {
-  badgeText: 'BÍCH NGỌC',
+  badgeText: 'Góc Tết Nhà Ngọc',
   showBadgeFlowers: true,
   title: '5 THÓI QUEN SÁNG GIÚP DA CĂNG BÓNG TỰ NHIÊN',
   subtitle: 'ÁP DỤNG ĐỀU ĐẶN MỖI NGÀY',
@@ -107,7 +107,7 @@ export const CONTENT_PRESETS: ContentPreset[] = [
     category: 'Dinh dưỡng',
     description: 'Danh sách thực phẩm dễ tìm kèm định lượng rõ ràng.',
     content: {
-      badgeText: 'BÍCH NGỌC',
+      badgeText: 'Góc Tết Nhà Ngọc',
       showBadgeFlowers: true,
       title: '4 THỰC PHẨM GIÚP NGỦ NGON VÀ SÂU GIẤC HƠN',
       subtitle: 'GỢI Ý CHO BUỔI TỐI',
@@ -126,7 +126,7 @@ export const CONTENT_PRESETS: ContentPreset[] = [
     category: 'Khuyến mãi',
     description: 'Thông báo lịch hẹn và quyền lợi khách hàng thanh lịch.',
     content: {
-      badgeText: 'BÍCH NGỌC',
+      badgeText: 'Góc Tết Nhà Ngọc',
       showBadgeFlowers: true,
       title: 'CHĂM SÓC DA CHUYÊN SÂU CUỐI TUẦN',
       subtitle: 'SỐ LƯỢNG GIỚI HẠN 15 SUẤT',
@@ -145,7 +145,7 @@ export const CONTENT_PRESETS: ContentPreset[] = [
     category: 'Sức khỏe',
     description: 'Nhắc lịch uống nước theo 5 mốc giờ quen thuộc.',
     content: {
-      badgeText: 'BÍCH NGỌC',
+      badgeText: 'Góc Tết Nhà Ngọc',
       showBadgeFlowers: true,
       title: 'LỊCH UỐNG ĐỦ 2 LÍT NƯỚC MỖI NGÀY',
       subtitle: 'DỄ NHỚ VÀ DỄ THỰC HIỆN',
@@ -165,7 +165,7 @@ export const CONTENT_PRESETS: ContentPreset[] = [
     category: 'Kiến thức làm đẹp',
     description: 'Nội dung cảnh báo ngắn gọn, giữ tỷ lệ đọc hết cao.',
     content: {
-      badgeText: 'BÍCH NGỌC',
+      badgeText: 'Góc Tết Nhà Ngọc',
       showBadgeFlowers: true,
       title: '3 SAI LẦM KHI TẨY TRANG KHIẾN DA NHANH LÃO HÓA',
       subtitle: 'NÊN SỬA NGAY TỪ HÔM NAY',

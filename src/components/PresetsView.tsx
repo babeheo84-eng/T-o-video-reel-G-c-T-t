@@ -1,7 +1,7 @@
 import { ArrowRight, Plus } from 'lucide-react';
 import { CONTENT_PRESETS } from '../constants/brand';
 import { ContentPreset } from '../types/studio';
-import { splitFooterSentences } from '../utils/vietnameseWrap';
+import { formatSubtitleParagraphs, splitFooterSentences } from '../utils/vietnameseWrap';
 import { HoaMaiIcon } from './HoaMaiIcon';
 
 interface PresetsViewProps {
@@ -29,7 +29,7 @@ export function PresetsView({ onApplyPreset, onQueuePreset }: PresetsViewProps) 
             <div className="bg-[#303937] px-5 py-6 flex flex-col items-center text-center gap-2.5 min-h-[240px] justify-center">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#176B5B] border border-[#FFD700]">
                 {preset.content.showBadgeFlowers ? <HoaMaiIcon size={10} /> : null}
-                <span className="text-[10px] font-extrabold tracking-[0.06em] text-[#FFF9EF]">
+                <span className="text-[10px] font-extrabold tracking-[0.03em] text-[#FFF9EF]">
                   {preset.content.badgeText}
                 </span>
                 {preset.content.showBadgeFlowers ? <HoaMaiIcon size={10} /> : null}
@@ -40,8 +40,8 @@ export function PresetsView({ onApplyPreset, onQueuePreset }: PresetsViewProps) 
               </h3>
 
               {preset.content.subtitle ? (
-                <p className="text-[11px] font-extrabold uppercase text-[#FFE047] tracking-wide drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] whitespace-pre-line">
-                  {splitFooterSentences(preset.content.subtitle)}
+                <p className="text-[11px] font-extrabold text-[#FFE047] tracking-wide drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] whitespace-pre-line">
+                  {formatSubtitleParagraphs(preset.content.subtitle).join('\n')}
                 </p>
               ) : null}
 

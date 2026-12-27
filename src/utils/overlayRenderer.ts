@@ -4,7 +4,11 @@ import {
   OverlayContent,
   OverlayLayout,
 } from '../types/studio';
-import { splitFooterSentences, wrapVietnameseLines } from './vietnameseWrap';
+import {
+  formatSubtitleParagraphs,
+  splitFooterSentences,
+  wrapVietnameseLines,
+} from './vietnameseWrap';
 
 let cachedHoaMaiImage: HTMLImageElement | null = null;
 let hoaMaiLoadPromise: Promise<HTMLImageElement> | null = null;
@@ -435,11 +439,11 @@ export function drawBichNgocOverlay(
   const titleLineHeight = titleFontSize * 1.1;
   const titleBlockHeight = titleLines.length * titleLineHeight;
 
-  // 2. Nhãn BÍCH NGỌC — font size is 1/2 of main title font size (scaled by user's per-post badge slider)
-  const badgeLabel = content.badgeText.trim().toLocaleUpperCase('vi-VN');
+  // 2. Nhãn đầu tiên (mặc định: "Góc Tết Nhà Ngọc") — font size is 1/2 of main title font size (scaled by user's per-post badge slider)
+  const badgeLabel = content.badgeText.trim();
   const badgeUserFactor = Number.isFinite(sec?.badge) ? (sec!.badge as number) : 1;
   let badgeFontSize = Math.round(titleFontSize * 0.5 * badgeUserFactor);
-  let badgeTracking = badgeFontSize * 0.065;
+  let badgeTracking = badgeFontSize * 0.03;
   let badgeFlowerSize = content.showBadgeFlowers ? Math.round(badgeFontSize * 0.85) : 0;
   let badgeFlowerGap = content.showBadgeFlowers ? Math.round(badgeFontSize * 0.36) : 0;
   let badgePillPadX = Math.round(badgeFontSize * 0.72);
@@ -455,7 +459,7 @@ export function drawBichNgocOverlay(
     if (rawPillWidth > maxTextWidth) {
       const shrink = maxTextWidth / rawPillWidth;
       badgeFontSize = Math.max(12, Math.round(badgeFontSize * shrink));
-      badgeTracking = badgeFontSize * 0.065;
+      badgeTracking = badgeFontSize * 0.03;
       badgeFlowerSize = content.showBadgeFlowers ? Math.round(badgeFontSize * 0.85) : 0;
       badgeFlowerGap = content.showBadgeFlowers ? Math.round(badgeFontSize * 0.36) : 0;
       badgePillPadX = Math.round(badgeFontSize * 0.72);
@@ -466,13 +470,15 @@ export function drawBichNgocOverlay(
     }
   }
 
-  // 3. Tiêu đề phụ (auto line-break between sentences so 2 sentences never run inline)
-  const subtitleUpper = splitFooterSentences(content.subtitle).toLocaleUpperCase('vi-VN');
+  // 3. Tiêu đề phụ (line 1 UPPERCASE; line 2+ sentence case, auto line-break between sentences)
+  const subParagraphs = formatSubtitleParagraphs(content.subtitle);
   const subFontSize = Math.round(37 * s * subScale);
   let subLines: string[] = [];
-  if (subtitleUpper) {
+  if (subParagraphs.length > 0) {
     ctx.font = `800 ${subFontSize}px "Be Vietnam Pro", sans-serif`;
-    subLines = wrapVietnameseLines(ctx, subtitleUpper, maxTextWidth);
+    for (const para of subParagraphs) {
+      subLines.push(...wrapVietnameseLines(ctx, para, maxTextWidth));
+    }
   }
   const subLineHeight = subFontSize * 1.28;
   const subBlockHeight = subLines.length * subLineHeight;
@@ -574,7 +580,7 @@ export function drawBichNgocOverlay(
   // PASS 2: DRAW EVERY SECTION CENTERED ON centerX
   // =========================================================
 
-  // 1. NHÃN BÍCH NGỌC
+  // 1. NHÃN ĐẦU TIÊN (mặc định: Góc Tết Nhà Ngọc)
   if (badgeLabel) {
     const pillX = centerX - badgePillWidth / 2;
     const pillY = cursorY;

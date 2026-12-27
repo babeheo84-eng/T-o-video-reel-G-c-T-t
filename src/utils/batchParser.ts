@@ -334,7 +334,7 @@ export function parseSinglePostContent(
 
   if (cleanedLines.length === 0) {
     return {
-      badgeText: defaultBadge || 'BÍCH NGỌC',
+      badgeText: defaultBadge || DEFAULT_OVERLAY_CONTENT.badgeText,
       showBadgeFlowers: true,
       title: '',
       subtitle: '',
@@ -355,7 +355,7 @@ export function parseSinglePostContent(
     }
   }
 
-  let badgeText = defaultBadge || 'BÍCH NGỌC';
+  let badgeText = defaultBadge || DEFAULT_OVERLAY_CONTENT.badgeText;
   let title = '';
   let subtitle = '';
   let footer = '';
@@ -400,17 +400,21 @@ export function parseSinglePostContent(
       continue;
     }
 
-    // Detect standalone brand badge line at the very top (e.g., "BÍCH NGỌC")
+    // Detect standalone brand badge line at the very top (e.g., "Góc Tết Nhà Ngọc" or "BÍCH NGỌC")
+    const upperLine = line.replace(/^[🌸🌼✨\s]+|[🌸🌼✨\s]+$/gu, '').trim().toLocaleUpperCase('vi-VN');
     if (
       !title &&
       unlabeledLines.length === 0 &&
-      line.length <= 28 &&
-      isMostlyUppercase(line) &&
+      line.length <= 36 &&
       cleanedLines.length >= 3 &&
-      (line.toLocaleUpperCase('vi-VN') === badgeText.toLocaleUpperCase('vi-VN') ||
-        line.toLocaleUpperCase('vi-VN').includes('BÍCH NGỌC'))
+      (upperLine === badgeText.toLocaleUpperCase('vi-VN') ||
+        upperLine === 'GÓC TẾT NHÀ NGỌC' ||
+        upperLine === 'BÍCH NGỌC')
     ) {
-      badgeText = line.replace(/^[🌸🌼✨\s]+|[🌸🌼✨\s]+$/gu, '').trim() || badgeText;
+      badgeText =
+        upperLine === 'BÍCH NGỌC'
+          ? badgeText
+          : line.replace(/^[🌸🌼✨\s]+|[🌸🌼✨\s]+$/gu, '').trim() || badgeText;
       continue;
     }
 
@@ -524,7 +528,10 @@ export function parseSinglePostContent(
  * Parses one or multiple Vietnamese posts pasted by the user into BatchItem entries.
  * Never throws or silently drops valid posts.
  */
-export function parseBatchScripts(rawText: string, defaultBadge = 'BÍCH NGỌC'): BatchItem[] {
+export function parseBatchScripts(
+  rawText: string,
+  defaultBadge = DEFAULT_OVERLAY_CONTENT.badgeText
+): BatchItem[] {
   const blocks = splitPostBlocks(rawText);
   const results: BatchItem[] = [];
 
