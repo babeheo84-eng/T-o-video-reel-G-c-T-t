@@ -1067,13 +1067,24 @@ function splitOversizedToken(
   return lines;
 }
 
+function countWords(text: string): number {
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+  return trimmed.split(/\s+/).filter(Boolean).length;
+}
+
+function joinTokens(tokens: PhraseToken[]): string {
+  return tokens.map((t) => t.text).join(' ');
+}
+
 /**
- * Consistent greedy Vietnamese line wrapper over atomic phrase tokens.
- *
- * Strictly:
- * - Never breaks early for artificial balance or punctuation — only wraps when the line runs out of space.
- * - Never splits inside a compound word ("ăn uống", "an yên", "căng bóng") or code/unit pair ("SPF 50+", "20 phút").
- *   If only "ăn" would fit on the current line, the entire phrase "ăn uống" moves cleanly to the next line.
+ * Wraps Vietnamese text strictly left-to-right (greedy):
+ * - Fills each line to `maxWidth` before breaking onto the next line (consistent across all posts & lines).
+ * - Never splits inside a compound word ("ăn uống", "an yên", "căng bóng"), code/unit pair ("SPF 50+", "20 phút"),
+ *   or full date/weekday group ("T6 25/12/2026", "01/01/2027").
+ * - Never leaves a single orphan word alone on a wrapped line: pulls the previous atomic phrase down
+ *   so every wrapped line carries at least 2 words whenever it fits cleanly within `maxWidth`
+ *   without leaving a 1-word line above it.
  * - Preserves explicit user `\n` line breaks verbatim.
  */
 export function wrapVietnameseLines(
@@ -1118,19 +1129,45 @@ export function wrapVietnameseLines(
       }
     }
 
-    // Strict greedy left-to-right packing: fill each line until the next atomic phrase won't fit
-    let currentLine = expanded[0].text;
+    // Strict greedy left-to-right packing while preserving atomic token boundaries per line
+    const lineGroups: PhraseToken[][] = [[expanded[0]]];
     for (let i = 1; i < expanded.length; i++) {
-      const candidate = `${currentLine} ${expanded[i].text}`;
+      const currentGroup = lineGroups[lineGroups.length - 1];
+      const candidate = `${joinTokens(currentGroup)} ${expanded[i].text}`;
       if (ctx.measureText(candidate).width <= maxWidth) {
-        currentLine = candidate;
+        currentGroup.push(expanded[i]);
       } else {
-        result.push(currentLine);
-        currentLine = expanded[i].text;
+        lineGroups.push([expanded[i]]);
       }
     }
-    if (currentLine) {
-      result.push(currentLine);
+
+    // Rebalance orphan lines: if a wrapped line has only 1 word, pull down atomic token(s)
+    // from the previous line so at least 2 words drop down together (never leaving 1 word above either)
+    for (let i = lineGroups.length - 1; i >= 1; i--) {
+      while (countWords(joinTokens(lineGroups[i])) < 2 && lineGroups[i - 1].length > 1) {
+        const prevGroup = lineGroups[i - 1];
+        const candidatePrev = prevGroup.slice(0, -1);
+        const movedToken = prevGroup[prevGroup.length - 1];
+
+        if (countWords(joinTokens(candidatePrev)) < 2) {
+          break;
+        }
+
+        const nextLineText = `${movedToken.text} ${joinTokens(lineGroups[i])}`;
+        if (ctx.measureText(nextLineText).width > maxWidth) {
+          break;
+        }
+
+        prevGroup.pop();
+        lineGroups[i].unshift(movedToken);
+      }
+    }
+
+    for (const group of lineGroups) {
+      const lineText = joinTokens(group).trim();
+      if (lineText) {
+        result.push(lineText);
+      }
     }
   }
 
