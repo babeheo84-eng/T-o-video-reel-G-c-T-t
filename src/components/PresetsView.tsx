@@ -29,25 +29,25 @@ export function PresetsView({ onApplyPreset, onQueuePreset }: PresetsViewProps) 
             <div className="bg-[#303937] px-5 py-6 flex flex-col items-center text-center gap-2.5 min-h-[240px] justify-center">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#176B5B] border border-[#FFD700]">
                 {preset.content.showBadgeFlowers ? <HoaMaiIcon size={10} /> : null}
-                <span className="text-[10px] font-extrabold tracking-[0.03em] text-[#FFF9EF]">
+                <span className="text-[10px] font-extrabold tracking-[0.03em] text-white">
                   {preset.content.badgeText}
                 </span>
                 {preset.content.showBadgeFlowers ? <HoaMaiIcon size={10} /> : null}
               </div>
 
-              <h3 className="font-display text-xl font-extrabold leading-tight uppercase text-[#FFF9EF] drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
+              <h3 className="font-display text-xl font-extrabold leading-tight uppercase text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
                 {preset.content.title}
               </h3>
 
               {preset.content.subtitle ? (
-                <p className="text-[11px] font-extrabold text-[#FFE047] tracking-wide drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] whitespace-pre-line">
+                <p className="text-[11px] font-extrabold text-[#FFE869] tracking-wide drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] whitespace-pre-line">
                   {formatSubtitleParagraphs(preset.content.subtitle).join('\n')}
                 </p>
               ) : null}
 
               <ul className="w-fit max-w-full mx-auto text-left flex flex-col items-start gap-1.5 mt-1">
                 {preset.content.items.slice(0, 3).map((line, i) => (
-                  <li key={i} className="flex items-start gap-2 text-[11px] font-semibold text-[#FFF9EF] leading-snug max-w-full">
+                  <li key={i} className="flex items-start gap-2 text-[11px] font-semibold text-white leading-snug max-w-full">
                     <HoaMaiIcon size={13} className="shrink-0 mt-0.5" />
                     <span className="line-clamp-1">{line}</span>
                   </li>
@@ -55,7 +55,7 @@ export function PresetsView({ onApplyPreset, onQueuePreset }: PresetsViewProps) 
               </ul>
 
               {preset.content.footer ? (
-                <p className="text-[11px] font-bold text-[#FFE047] mt-1 whitespace-pre-line">
+                <p className="text-[11px] font-bold text-[#FFE869] mt-1 whitespace-pre-line">
                   {splitFooterSentences(preset.content.footer)}
                 </p>
               ) : null}

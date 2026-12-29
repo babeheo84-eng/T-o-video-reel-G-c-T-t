@@ -469,15 +469,20 @@ export function VideoPreview({
               onClick={() => {
                 if (!includeAudio && !selectedAudio) {
                   onToggleIncludeAudio();
+                  if (videoRef.current) videoRef.current.muted = false;
                   setIsMuted(false);
                 } else {
-                  setIsMuted((m) => {
-                    const nextMuted = !m;
-                    if (!nextMuted && isPlaying && audioRef.current && selectedAudio) {
+                  const nextMuted = !isMuted;
+                  if (videoRef.current) {
+                    videoRef.current.muted = !includeAudio || nextMuted;
+                  }
+                  if (audioRef.current) {
+                    audioRef.current.muted = nextMuted;
+                    if (!nextMuted && isPlaying && selectedAudio) {
                       void audioRef.current.play().catch(() => {});
                     }
-                    return nextMuted;
-                  });
+                  }
+                  setIsMuted(nextMuted);
                 }
               }}
               className={`w-8 h-8 rounded-md border flex items-center justify-center transition-colors shrink-0 ${

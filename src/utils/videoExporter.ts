@@ -101,26 +101,93 @@ async function detectSupportedH264Config(
   return null;
 }
 
+// Singleton unlocked AudioContext for mobile browsers (iOS Safari / Android Chrome require resume() inside user gesture)
+let sharedMobileAudioCtx: AudioContext | null = null;
+
+function getAudioContextConstructor(): typeof AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  return (
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext ||
+    null
+  );
+}
+
+/**
+ * Call synchronously inside a click/tap handler before exporting so iOS Safari
+ * & Chrome Mobile keep audio decoding and MediaStream capture unlocked.
+ */
+export function unlockMobileAudioContext(): void {
+  const AudioCtx = getAudioContextConstructor();
+  if (!AudioCtx) return;
+  try {
+    if (!sharedMobileAudioCtx || sharedMobileAudioCtx.state === 'closed') {
+      sharedMobileAudioCtx = new AudioCtx();
+    }
+    if (sharedMobileAudioCtx.state === 'suspended') {
+      void sharedMobileAudioCtx.resume().catch(() => {});
+    }
+    // Play a 1-sample silent buffer to firmly unlock iOS WebAudio hardware
+    const buffer = sharedMobileAudioCtx.createBuffer(1, 1, sharedMobileAudioCtx.sampleRate);
+    const src = sharedMobileAudioCtx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(sharedMobileAudioCtx.destination);
+    src.start(0);
+  } catch {
+    // Ignore unlock errors on unsupported environments
+  }
+}
+
+class AudioFallbackError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AudioFallbackError';
+  }
+}
+
+async function readFileBytes(file: File, fallbackUrl?: string): Promise<ArrayBuffer> {
+  try {
+    return await file.arrayBuffer();
+  } catch (err) {
+    if (fallbackUrl) {
+      const res = await fetch(fallbackUrl);
+      if (!res.ok) throw err;
+      return await res.arrayBuffer();
+    }
+    throw err;
+  }
+}
+
 async function detectSupportedAacConfig(
-  sampleRate: number,
+  preferredSampleRate: number,
   numberOfChannels: number
 ): Promise<AudioEncoderConfig | null> {
   if (typeof AudioEncoder === 'undefined' || typeof AudioData === 'undefined') {
     return null;
   }
-  const config: AudioEncoderConfig = {
-    codec: 'mp4a.40.2',
-    sampleRate,
-    numberOfChannels,
-    bitrate: 128_000,
-  };
-  try {
-    const support = await AudioEncoder.isConfigSupported(config);
-    if (support.supported) {
-      return support.config ?? config;
+  const sampleRates = Array.from(new Set([preferredSampleRate, 48000, 44100]));
+  const bitrates = [128_000, 96_000, 192_000];
+  const channelCounts = Array.from(new Set([numberOfChannels, 2]));
+
+  for (const sampleRate of sampleRates) {
+    for (const ch of channelCounts) {
+      for (const bitrate of bitrates) {
+        const config: AudioEncoderConfig = {
+          codec: 'mp4a.40.2',
+          sampleRate,
+          numberOfChannels: ch,
+          bitrate,
+        };
+        try {
+          const support = await AudioEncoder.isConfigSupported(config);
+          if (support.supported) {
+            return support.config ?? config;
+          }
+        } catch {
+          // Try next combination
+        }
+      }
     }
-  } catch {
-    return null;
   }
   return null;
 }
@@ -202,38 +269,80 @@ function pickMediaRecorderMimeType(): { mimeType: string; extension: 'mp4' | 'we
   return { mimeType: '', extension: 'webm' };
 }
 
+interface MixedAudioResult {
+  buffer: AudioBuffer | null;
+  clipBuffer: AudioBuffer | null;
+  musicBuffer: AudioBuffer | null;
+  clipDecoded: boolean;
+  musicDecoded: boolean;
+}
+
 /**
  * Decodes optional clip audio and/or added music track and renders a single exact-duration
- * looped stereo AudioBuffer via OfflineAudioContext (handles mismatched sample rates cleanly).
+ * looped 48kHz stereo AudioBuffer via OfflineAudioContext (universally supported by mobile AAC).
  */
 async function buildMixedAudioBuffer(
-  clipFile: File | null,
+  clipSource: VideoSource | null,
   includeClipAudio: boolean,
   musicTrack: AudioTrack | null,
   musicVolume: number,
-  durationSec: number
-): Promise<AudioBuffer | null> {
-  const wantClip = Boolean(clipFile && includeClipAudio);
+  durationSec: number,
+  overrideSampleRate?: number
+): Promise<MixedAudioResult> {
+  const wantClip = Boolean(clipSource && includeClipAudio && clipSource.hasAudio !== false);
   const wantMusic = Boolean(musicTrack);
-  if (!wantClip && !wantMusic) return null;
+  if (!wantClip && !wantMusic) {
+    return {
+      buffer: null,
+      clipBuffer: null,
+      musicBuffer: null,
+      clipDecoded: false,
+      musicDecoded: false,
+    };
+  }
 
-  const AudioCtx =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  const AudioCtx = getAudioContextConstructor();
   const OfflineCtx =
     window.OfflineAudioContext ||
     (window as unknown as { webkitOfflineAudioContext: typeof OfflineAudioContext })
       .webkitOfflineAudioContext;
-  if (!AudioCtx || !OfflineCtx) return null;
+  if (!OfflineCtx) {
+    return {
+      buffer: null,
+      clipBuffer: null,
+      musicBuffer: null,
+      clipDecoded: false,
+      musicDecoded: false,
+    };
+  }
 
-  const decodeCtx = new AudioCtx();
+  // Prefer unlocked shared AudioContext for decoding on iOS Safari (avoids context limit & decode failures)
+  let decodeCtx: AudioContext | null = null;
+  let shouldCloseDecodeCtx = false;
+  if (sharedMobileAudioCtx && sharedMobileAudioCtx.state !== 'closed') {
+    decodeCtx = sharedMobileAudioCtx;
+  } else if (AudioCtx) {
+    decodeCtx = new AudioCtx();
+    shouldCloseDecodeCtx = true;
+  }
+
+  if (!decodeCtx) {
+    return {
+      buffer: null,
+      clipBuffer: null,
+      musicBuffer: null,
+      clipDecoded: false,
+      musicDecoded: false,
+    };
+  }
+
   let clipBuffer: AudioBuffer | null = null;
   let musicBuffer: AudioBuffer | null = null;
 
   try {
-    if (wantClip && clipFile) {
+    if (wantClip && clipSource) {
       try {
-        const arr = await clipFile.arrayBuffer();
+        const arr = await readFileBytes(clipSource.file, clipSource.url);
         clipBuffer = await decodeCtx.decodeAudioData(arr.slice(0));
       } catch {
         clipBuffer = null;
@@ -241,19 +350,30 @@ async function buildMixedAudioBuffer(
     }
     if (wantMusic && musicTrack) {
       try {
-        const arr = await musicTrack.file.arrayBuffer();
+        const arr = await readFileBytes(musicTrack.file, musicTrack.url);
         musicBuffer = await decodeCtx.decodeAudioData(arr.slice(0));
       } catch {
         musicBuffer = null;
       }
     }
   } finally {
-    await decodeCtx.close().catch(() => {});
+    if (shouldCloseDecodeCtx) {
+      await decodeCtx.close().catch(() => {});
+    }
   }
 
-  if (!clipBuffer && !musicBuffer) return null;
+  if (!clipBuffer && !musicBuffer) {
+    return {
+      buffer: null,
+      clipBuffer: null,
+      musicBuffer: null,
+      clipDecoded: false,
+      musicDecoded: false,
+    };
+  }
 
-  const targetSampleRate = clipBuffer?.sampleRate || musicBuffer?.sampleRate || 48000;
+  // Normalize to 48kHz stereo by default (widest AAC hardware encoder compatibility on mobile)
+  const targetSampleRate = overrideSampleRate || 48000;
   const targetChannels = 2;
   const totalFrames = Math.max(1, Math.floor(durationSec * targetSampleRate));
 
@@ -291,7 +411,13 @@ async function buildMixedAudioBuffer(
     }
   }
 
-  return rendered;
+  return {
+    buffer: rendered,
+    clipBuffer,
+    musicBuffer,
+    clipDecoded: Boolean(clipBuffer),
+    musicDecoded: Boolean(musicBuffer),
+  };
 }
 
 /**
@@ -332,29 +458,36 @@ async function exportWithWebCodecsMp4(
     : 0;
   const durationSec = Math.max(1, settings.fixedDurationSec || FIXED_VIDEO_DURATION_SEC);
 
+  const wantClipAudio = Boolean(videoSource && settings.includeAudio && videoSource.hasAudio !== false);
+  const wantMusicAudio = Boolean(audioTrack);
+  const wantAnyAudio = wantClipAudio || wantMusicAudio;
+
   // Decode & mix original clip audio (if unmuted) + optional saved background music track
-  if ((videoSource && settings.includeAudio) || audioTrack) {
+  if (wantAnyAudio) {
     onProgress?.(7, 'Đang xử lý & trộn âm thanh...');
-    try {
-      const mixed = await buildMixedAudioBuffer(
-        videoSource?.file ?? null,
-        settings.includeAudio,
-        audioTrack,
-        audioVolume,
-        durationSec
-      );
-      if (mixed) {
-        const channels = Math.min(2, mixed.numberOfChannels);
-        const candidateAac = await detectSupportedAacConfig(mixed.sampleRate, channels);
-        if (candidateAac) {
-          audioBuffer = mixed;
-          audioConfig = candidateAac;
-        }
-      }
-    } catch {
-      audioBuffer = null;
-      audioConfig = null;
+    const candidateAac = await detectSupportedAacConfig(48000, 2);
+    if (!candidateAac) {
+      // Mobile browser lacks WebCodecs AAC encoder — fall back to MediaRecorder so audio is preserved!
+      throw new AudioFallbackError('Trình duyệt không hỗ trợ mã hóa âm thanh AAC trực tiếp.');
     }
+
+    const mixedResult = await buildMixedAudioBuffer(
+      videoSource,
+      settings.includeAudio,
+      audioTrack,
+      audioVolume,
+      durationSec,
+      candidateAac.sampleRate
+    );
+
+    // On iOS/Android, decodeAudioData() often fails on multiplexed .mp4/.mov video containers.
+    // Fall back to MediaRecorder so the phone's hardware video decoder captures the real audio!
+    if ((wantClipAudio && !mixedResult.clipDecoded) || (wantMusicAudio && !mixedResult.musicDecoded) || !mixedResult.buffer) {
+      throw new AudioFallbackError('Chuyển sang bộ ghi âm thanh trực tiếp tương thích điện thoại.');
+    }
+
+    audioBuffer = mixedResult.buffer;
+    audioConfig = candidateAac;
   }
 
   const totalFrames = Math.max(1, Math.round(durationSec * fps));
@@ -438,6 +571,11 @@ async function exportWithWebCodecsMp4(
       audioEncoder.encode(audioData);
       audioData.close();
 
+      if (encodeError) {
+        audioEncoder.close();
+        throw encodeError;
+      }
+
       if (audioEncoder.encodeQueueSize > 20) {
         await new Promise((r) => setTimeout(r, 0));
       }
@@ -445,6 +583,7 @@ async function exportWithWebCodecsMp4(
 
     await audioEncoder.flush();
     audioEncoder.close();
+    if (encodeError) throw encodeError;
   }
 
   // Render every frame with untouched user video + exact Bích Ngọc overlay (NO safe zones)
@@ -551,22 +690,32 @@ async function exportWithMediaRecorder(
   const { mimeType, extension } = pickMediaRecorderMimeType();
   let videoEl: HTMLVideoElement | null = null;
   let audioEl: HTMLAudioElement | null = null;
+  const bufferSources: AudioBufferSourceNode[] = [];
   let audioCtx: AudioContext | null = null;
+  let ownsAudioCtx = false;
   const combinedStream = canvas.captureStream(fps);
+  const durationSec = Math.max(1, settings.fixedDurationSec || FIXED_VIDEO_DURATION_SEC);
 
-  const AudioCtx =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  const AudioCtx = getAudioContextConstructor();
   let destNode: MediaStreamAudioDestinationNode | null = null;
 
-  const ensureAudioGraph = (): { ctx: AudioContext; dest: MediaStreamAudioDestinationNode } | null => {
-    if (!AudioCtx) return null;
+  const ensureAudioGraph = async (): Promise<{ ctx: AudioContext; dest: MediaStreamAudioDestinationNode } | null> => {
     if (!audioCtx || !destNode) {
-      audioCtx = new AudioCtx();
+      if (sharedMobileAudioCtx && sharedMobileAudioCtx.state !== 'closed') {
+        audioCtx = sharedMobileAudioCtx;
+        ownsAudioCtx = false;
+      } else if (AudioCtx) {
+        audioCtx = new AudioCtx();
+        ownsAudioCtx = true;
+      }
+      if (!audioCtx) return null;
       destNode = audioCtx.createMediaStreamDestination();
       for (const track of destNode.stream.getAudioTracks()) {
         combinedStream.addTrack(track);
       }
+    }
+    if (audioCtx.state === 'suspended') {
+      await audioCtx.resume().catch(() => {});
     }
     return { ctx: audioCtx, dest: destNode };
   };
@@ -574,54 +723,118 @@ async function exportWithMediaRecorder(
   if (videoSource) {
     videoEl = await loadExportVideoElement(videoSource.url);
     videoEl.currentTime = 0;
+    videoEl.loop = true;
+  }
 
-    if (settings.includeAudio) {
+  const wantClipAudio = Boolean(videoSource && settings.includeAudio && videoSource.hasAudio !== false);
+  const wantMusicAudio = Boolean(audioTrack);
+
+  // Pre-decode whatever audio we can into AudioBufferSourceNodes (works reliably on iOS Safari without autoplay mute!)
+  let mixedAudio: MixedAudioResult = {
+    buffer: null,
+    clipBuffer: null,
+    musicBuffer: null,
+    clipDecoded: false,
+    musicDecoded: false,
+  };
+  if (wantClipAudio || wantMusicAudio) {
+    onProgress?.(7, 'Đang chuẩn bị âm thanh...');
+    try {
+      mixedAudio = await buildMixedAudioBuffer(
+        videoSource,
+        settings.includeAudio,
+        audioTrack,
+        audioVolume,
+        durationSec
+      );
+    } catch {
+      // Fall back to media element capture below
+    }
+  }
+
+  const startDecodedSources: Array<() => void> = [];
+
+  if (mixedAudio.buffer && (!wantClipAudio || mixedAudio.clipDecoded) && (!wantMusicAudio || mixedAudio.musicDecoded)) {
+    const graph = await ensureAudioGraph();
+    if (graph) {
+      const mixedSrc = graph.ctx.createBufferSource();
+      mixedSrc.buffer = mixedAudio.buffer;
+      mixedSrc.loop = true;
+      mixedSrc.connect(graph.dest);
+      bufferSources.push(mixedSrc);
+      startDecodedSources.push(() => {
+        try {
+          mixedSrc.start(0);
+        } catch {
+          // ignore
+        }
+      });
+    }
+    // Keep <video> muted so play() always succeeds on mobile while AudioBufferSourceNode supplies the sound
+    if (videoEl) videoEl.muted = true;
+  } else {
+    // Capture live hardware-decoded clip audio via MediaElementSource (essential for iPhone .mov/.mp4 when decodeAudioData fails)
+    if (videoEl && wantClipAudio) {
       try {
-        const graph = ensureAudioGraph();
+        const graph = await ensureAudioGraph();
         if (graph) {
           const sourceNode = graph.ctx.createMediaElementSource(videoEl);
           sourceNode.connect(graph.dest);
-          // Do NOT connect to speakers during export so batch renders remain silent
           videoEl.muted = false;
         }
       } catch {
         videoEl.muted = true;
       }
     }
-  }
 
-  if (audioTrack) {
-    try {
-      const graph = ensureAudioGraph();
+    if (wantMusicAudio && audioTrack) {
+      const graph = await ensureAudioGraph();
       if (graph) {
-        audioEl = document.createElement('audio');
-        audioEl.src = audioTrack.url;
-        audioEl.loop = true;
-        audioEl.preload = 'auto';
-        audioEl.crossOrigin = 'anonymous';
-        const musicNode = graph.ctx.createMediaElementSource(audioEl);
-        const gainNode = graph.ctx.createGain();
-        gainNode.gain.value = Math.max(0, Math.min(1.5, audioVolume));
-        musicNode.connect(gainNode);
-        gainNode.connect(graph.dest);
+        if (mixedAudio.musicBuffer) {
+          const musicSrc = graph.ctx.createBufferSource();
+          musicSrc.buffer = mixedAudio.musicBuffer;
+          musicSrc.loop = true;
+          const gainNode = graph.ctx.createGain();
+          gainNode.gain.value = Math.max(0, Math.min(1.5, audioVolume));
+          musicSrc.connect(gainNode);
+          gainNode.connect(graph.dest);
+          bufferSources.push(musicSrc);
+          startDecodedSources.push(() => {
+            try {
+              musicSrc.start(0);
+            } catch {
+              // ignore
+            }
+          });
+        } else {
+          try {
+            audioEl = document.createElement('audio');
+            audioEl.src = audioTrack.url;
+            audioEl.loop = true;
+            audioEl.preload = 'auto';
+            audioEl.crossOrigin = 'anonymous';
+            const musicNode = graph.ctx.createMediaElementSource(audioEl);
+            const gainNode = graph.ctx.createGain();
+            gainNode.gain.value = Math.max(0, Math.min(1.5, audioVolume));
+            musicNode.connect(gainNode);
+            gainNode.connect(graph.dest);
+          } catch {
+            audioEl = null;
+          }
+        }
       }
-    } catch {
-      audioEl = null;
     }
   }
 
-  if (videoEl) {
-    videoEl.loop = true;
-  }
-
-  const durationSec = Math.max(1, settings.fixedDurationSec || FIXED_VIDEO_DURATION_SEC);
-
+  const hasAudioTrack = combinedStream.getAudioTracks().length > 0;
   const chunks: BlobPart[] = [];
-  const bitrate = width >= 1080 ? 6_500_000 : 3_800_000;
-  const recorder = new MediaRecorder(
-    combinedStream,
-    mimeType ? { mimeType, videoBitsPerSecond: bitrate } : { videoBitsPerSecond: bitrate }
-  );
+  const videoBitrate = width >= 1080 ? 6_500_000 : 3_800_000;
+  const recorderOptions: MediaRecorderOptions = {
+    videoBitsPerSecond: videoBitrate,
+    ...(hasAudioTrack ? { audioBitsPerSecond: 128_000 } : {}),
+    ...(mimeType ? { mimeType } : {}),
+  };
+  const recorder = new MediaRecorder(combinedStream, recorderOptions);
 
   recorder.ondataavailable = (event) => {
     if (event.data && event.data.size > 0) {
@@ -657,6 +870,14 @@ async function exportWithMediaRecorder(
 
     const cleanup = () => {
       if (rafId) cancelAnimationFrame(rafId);
+      for (const src of bufferSources) {
+        try {
+          src.stop();
+          src.disconnect();
+        } catch {
+          // ignore
+        }
+      }
       if (videoEl) {
         videoEl.pause();
         videoEl.src = '';
@@ -665,7 +886,12 @@ async function exportWithMediaRecorder(
         audioEl.pause();
         audioEl.src = '';
       }
-      if (audioCtx) {
+      if (destNode) {
+        for (const t of destNode.stream.getAudioTracks()) {
+          t.stop();
+        }
+      }
+      if (audioCtx && ownsAudioCtx) {
         void audioCtx.close().catch(() => {});
       }
       for (const track of combinedStream.getTracks()) {
@@ -714,7 +940,13 @@ async function exportWithMediaRecorder(
         height,
         durationSec,
         sizeBytes: blob.size,
-        encoderLabel: extension === 'mp4' ? 'MediaRecorder (MP4)' : 'MediaRecorder (WebM)',
+        encoderLabel: hasAudioTrack
+          ? extension === 'mp4'
+            ? 'MediaRecorder + Audio (MP4)'
+            : 'MediaRecorder + Audio (WebM)'
+          : extension === 'mp4'
+            ? 'MediaRecorder (MP4)'
+            : 'MediaRecorder (WebM)',
       });
     };
 
@@ -744,6 +976,10 @@ async function exportWithMediaRecorder(
 
       rafId = requestAnimationFrame(tick);
     };
+
+    for (const startFn of startDecodedSources) {
+      startFn();
+    }
 
     if (audioEl) {
       void audioEl.play().catch(() => {});

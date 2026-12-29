@@ -518,7 +518,7 @@ export function EditorPanel({
 
         <label className="flex flex-col gap-1.5">
           <span className="text-xs font-medium text-[#5C6562]">
-            Tiêu đề phụ (dòng 1 in hoa · dòng 2 viết thường, tự ẩn dấu chấm ngăn câu · #FFE047)
+            Tiêu đề phụ (dòng 1 in hoa · dòng 2 viết thường, tự ẩn dấu chấm ngăn câu · #FFE869)
           </span>
           <textarea
             rows={2}
@@ -647,7 +647,7 @@ export function EditorPanel({
         <label className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm font-bold text-[#1C2120]">4. Dòng cuối video</span>
-            <span className="text-xs text-[#5C6562]">Không bắt buộc · Vàng kim sáng #FFE047 (tự bỏ dấu - khi dán)</span>
+            <span className="text-xs text-[#5C6562]">Không bắt buộc · Vàng kim sáng #FFE869 (tự bỏ dấu - khi dán)</span>
           </div>
           <textarea
             rows={2}

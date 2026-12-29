@@ -32,7 +32,7 @@ import {
 } from './utils/audioStorage';
 import { makeId } from './utils/batchParser';
 import { loadVideoFile } from './utils/formatters';
-import { exportReelVideo } from './utils/videoExporter';
+import { exportReelVideo, unlockMobileAudioContext } from './utils/videoExporter';
 import {
   clearPersistedVideo,
   loadPersistedVideo,
@@ -323,6 +323,7 @@ export default function App() {
 
   const handleExportSingle = async () => {
     if (isExporting) return;
+    unlockMobileAudioContext();
     setIsExporting(true);
     setExportProgress(2);
     setExportStatusText('Đang khởi tạo xuất video...');

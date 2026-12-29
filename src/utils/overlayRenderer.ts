@@ -184,10 +184,16 @@ function drawOutlinedText(
     ctx.strokeText(text, x, y);
   }
 
-  ctx.shadowColor = 'transparent';
-  ctx.shadowBlur = 0;
+  // Subtle tight luminous lift so text pops cleanly (+10% perceived brightness)
+  ctx.shadowColor = fillColor === BRAND_COLORS.cream ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 232, 105, 0.32)';
+  ctx.shadowBlur = Math.max(2, strokeWidth * 0.42);
+  ctx.shadowOffsetX = 0;
   ctx.shadowOffsetY = 0;
   ctx.fillStyle = fillColor;
+  ctx.fillText(text, x, y);
+  // Crisp solid pass on top keeps glyphs razor-sharp
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0;
   ctx.fillText(text, x, y);
   ctx.restore();
 }
@@ -287,7 +293,7 @@ export function drawRawVideoFrame(
 
 /**
  * Applies a uniform adjustable dark overlay on top of the background video
- * so cream (#FFF9EF) and bright metallic gold (#FFE047) text stay crisp on bright scenes.
+ * so crisp white (#FFFFFF) and bright metallic gold (#FFE869) text stay sharp on bright scenes.
  */
 export function drawVideoDarkenOverlay(
   ctx: CanvasRenderingContext2D,
@@ -712,7 +718,7 @@ export function drawBichNgocOverlay(
 
   cursorY += listToFooterGap;
 
-  // 5. DÒNG CUỐI VIDEO (Simple, bold, bright metallic gold #FFE047, centered)
+  // 5. DÒNG CUỐI VIDEO (Simple, bold, bright metallic gold #FFE869, centered)
   if (footerLines.length > 0) {
     ctx.font = `700 ${footerFontSize}px "Be Vietnam Pro", sans-serif`;
     ctx.textAlign = 'center';

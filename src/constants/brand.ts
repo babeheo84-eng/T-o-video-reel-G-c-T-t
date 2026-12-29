@@ -12,9 +12,9 @@ import {
  */
 export const BRAND_COLORS = {
   jade: '#176B5B',
-  cream: '#FFF9EF',
+  cream: '#FFFFFF',
   champagne: '#FFD700',
-  champagneLight: '#FFE047',
+  champagneLight: '#FFE869',
   outlineBlack: '#000000',
 } as const;
 

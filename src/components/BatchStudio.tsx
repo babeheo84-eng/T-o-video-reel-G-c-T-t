@@ -31,7 +31,7 @@ import {
 } from '../types/studio';
 import { BATCH_SCRIPT_EXAMPLE, makeId, parseBatchScripts } from '../utils/batchParser';
 import { formatBytes, loadVideoFile, triggerBlobDownload } from '../utils/formatters';
-import { exportReelVideo } from '../utils/videoExporter';
+import { exportReelVideo, unlockMobileAudioContext } from '../utils/videoExporter';
 import { AudioLibraryPanel } from './AudioLibraryPanel';
 import { BatchPreviewModal } from './BatchPreviewModal';
 
@@ -237,6 +237,7 @@ export function BatchStudio({
 
   const runBatchQueue = async (queue: BatchItem[]) => {
     if (queue.length === 0 || isRunningBatch) return;
+    unlockMobileAudioContext();
     setBatchError(null);
     setIsRunningBatch(true);
 
