@@ -172,19 +172,31 @@ async function detectSupportedAacConfig(
   for (const sampleRate of sampleRates) {
     for (const ch of channelCounts) {
       for (const bitrate of bitrates) {
-        const config: AudioEncoderConfig = {
-          codec: 'mp4a.40.2',
-          sampleRate,
-          numberOfChannels: ch,
-          bitrate,
-        };
-        try {
-          const support = await AudioEncoder.isConfigSupported(config);
-          if (support.supported) {
-            return support.config ?? config;
+        // Prefer raw AAC AudioSpecificConfig ('aac') required by mp4-muxer
+        const configs: AudioEncoderConfig[] = [
+          {
+            codec: 'mp4a.40.2',
+            sampleRate,
+            numberOfChannels: ch,
+            bitrate,
+            aac: { format: 'aac' },
+          },
+          {
+            codec: 'mp4a.40.2',
+            sampleRate,
+            numberOfChannels: ch,
+            bitrate,
+          },
+        ];
+        for (const config of configs) {
+          try {
+            const support = await AudioEncoder.isConfigSupported(config);
+            if (support.supported) {
+              return support.config ?? config;
+            }
+          } catch {
+            // Try next combination
           }
-        } catch {
-          // Try next combination
         }
       }
     }
@@ -221,13 +233,55 @@ function seekVideo(video: HTMLVideoElement, timeSec: number): Promise<void> {
   });
 }
 
+function applySafeCrossOrigin(el: HTMLMediaElement, url: string): void {
+  // Never set crossOrigin='anonymous' on blob:/data: URLs — iOS Safari and some mobile
+  // WebViews taint or silence createMediaElementSource() output when it is set.
+  if (/^https?:\/\//i.test(url)) {
+    try {
+      const targetOrigin = new URL(url, window.location.href).origin;
+      if (targetOrigin !== window.location.origin) {
+        el.crossOrigin = 'anonymous';
+      }
+    } catch {
+      // ignore malformed URL
+    }
+  }
+}
+
+function attachOffscreenMediaEl(el: HTMLMediaElement): void {
+  if (typeof document === 'undefined' || el.parentNode) return;
+  el.style.position = 'fixed';
+  el.style.left = '-9999px';
+  el.style.top = '0';
+  el.style.width = '1px';
+  el.style.height = '1px';
+  el.style.opacity = '0.01';
+  el.style.pointerEvents = 'none';
+  el.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(el);
+}
+
+function detachOffscreenMediaEl(el: HTMLMediaElement | null): void {
+  if (!el) return;
+  try {
+    if (el.parentNode) {
+      el.parentNode.removeChild(el);
+    }
+  } catch {
+    // ignore
+  }
+}
+
 function loadExportVideoElement(url: string): Promise<HTMLVideoElement> {
   return new Promise((resolve, reject) => {
     const video = document.createElement('video');
     video.muted = true;
+    video.volume = 1;
     video.playsInline = true;
+    video.setAttribute('playsinline', '');
+    video.setAttribute('webkit-playsinline', '');
     video.preload = 'auto';
-    video.crossOrigin = 'anonymous';
+    applySafeCrossOrigin(video, url);
 
     const onReady = () => {
       video.removeEventListener('loadeddata', onReady);
@@ -247,21 +301,40 @@ function loadExportVideoElement(url: string): Promise<HTMLVideoElement> {
   });
 }
 
-function pickMediaRecorderMimeType(): { mimeType: string; extension: 'mp4' | 'webm' } {
-  const candidates: Array<{ mimeType: string; extension: 'mp4' | 'webm' }> = [
-    { mimeType: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', extension: 'mp4' },
-    { mimeType: 'video/mp4;codecs=avc1,mp4a.40.2', extension: 'mp4' },
-    { mimeType: 'video/mp4;codecs=avc1', extension: 'mp4' },
-    { mimeType: 'video/mp4', extension: 'mp4' },
-    { mimeType: 'video/webm;codecs=vp9,opus', extension: 'webm' },
-    { mimeType: 'video/webm;codecs=vp8,opus', extension: 'webm' },
-    { mimeType: 'video/webm', extension: 'webm' },
-  ];
+function pickMediaRecorderMimeType(hasAudioTrack: boolean): { mimeType: string; extension: 'mp4' | 'webm' } {
+  const candidates: Array<{ mimeType: string; extension: 'mp4' | 'webm' }> = hasAudioTrack
+    ? [
+        // Prefer explicit audio+video MP4 first (iOS Safari + modern Android Chrome)
+        { mimeType: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', extension: 'mp4' },
+        { mimeType: 'video/mp4;codecs=avc1.4D002A,mp4a.40.2', extension: 'mp4' },
+        { mimeType: 'video/mp4;codecs=avc1,mp4a.40.2', extension: 'mp4' },
+        { mimeType: 'video/mp4;codecs=h264,aac', extension: 'mp4' },
+        // On Android Chrome where MP4+AAC codec string isn't supported, prefer WebM+Opus
+        // (guarantees real audio instead of video-only video/mp4;codecs=avc1!)
+        { mimeType: 'video/webm;codecs=vp9,opus', extension: 'webm' },
+        { mimeType: 'video/webm;codecs=vp8,opus', extension: 'webm' },
+        // iOS Safari fallback (does not support WebM; native MP4 container muxes AAC audio)
+        { mimeType: 'video/mp4', extension: 'mp4' },
+        { mimeType: 'video/webm', extension: 'webm' },
+        { mimeType: 'video/mp4;codecs=avc1', extension: 'mp4' },
+      ]
+    : [
+        { mimeType: 'video/mp4;codecs=avc1.42E01E', extension: 'mp4' },
+        { mimeType: 'video/mp4;codecs=avc1', extension: 'mp4' },
+        { mimeType: 'video/mp4', extension: 'mp4' },
+        { mimeType: 'video/webm;codecs=vp9', extension: 'webm' },
+        { mimeType: 'video/webm;codecs=vp8', extension: 'webm' },
+        { mimeType: 'video/webm', extension: 'webm' },
+      ];
 
   if (typeof MediaRecorder !== 'undefined') {
     for (const candidate of candidates) {
-      if (MediaRecorder.isTypeSupported(candidate.mimeType)) {
-        return candidate;
+      try {
+        if (MediaRecorder.isTypeSupported(candidate.mimeType)) {
+          return candidate;
+        }
+      } catch {
+        // continue checking next candidate
       }
     }
   }
@@ -334,6 +407,10 @@ async function buildMixedAudioBuffer(
       clipDecoded: false,
       musicDecoded: false,
     };
+  }
+
+  if (decodeCtx.state === 'suspended') {
+    await decodeCtx.resume().catch(() => {});
   }
 
   let clipBuffer: AudioBuffer | null = null;
@@ -530,8 +607,21 @@ async function exportWithWebCodecsMp4(
   // Encode audio track if decoded and supported
   if (audioBuffer && audioConfig) {
     onProgress?.(10, 'Đang xử lý âm thanh gốc...');
+    if (audioBuffer.sampleRate !== audioConfig.sampleRate) {
+      throw new AudioFallbackError('Tần số mẫu âm thanh không khớp với bộ mã hóa AAC.');
+    }
+
+    let audioChunkCount = 0;
+    let hasAudioDecoderConfig = false;
+
     const audioEncoder = new AudioEncoder({
-      output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+      output: (chunk, meta) => {
+        if (meta?.decoderConfig) {
+          hasAudioDecoderConfig = true;
+        }
+        audioChunkCount += 1;
+        muxer.addAudioChunk(chunk, meta);
+      },
       error: (err) => {
         encodeError = err instanceof Error ? err : new Error(String(err));
       },
@@ -584,6 +674,11 @@ async function exportWithWebCodecsMp4(
     await audioEncoder.flush();
     audioEncoder.close();
     if (encodeError) throw encodeError;
+
+    // Never silently output a video-only MP4 if AAC encoding produced 0 chunks or no decoderConfig
+    if (audioChunkCount === 0 || !hasAudioDecoderConfig) {
+      throw new AudioFallbackError('Bộ mã hóa AAC không xuất được dữ liệu âm thanh, chuyển sang chế độ ghi trực tiếp.');
+    }
   }
 
   // Render every frame with untouched user video + exact Bích Ngọc overlay (NO safe zones)
@@ -687,10 +782,11 @@ async function exportWithMediaRecorder(
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) throw new Error('Trình duyệt không hỗ trợ Canvas 2D.');
 
-  const { mimeType, extension } = pickMediaRecorderMimeType();
   let videoEl: HTMLVideoElement | null = null;
   let audioEl: HTMLAudioElement | null = null;
   const bufferSources: AudioBufferSourceNode[] = [];
+  let keepAliveOsc: OscillatorNode | null = null;
+  let keepAliveGain: GainNode | null = null;
   let audioCtx: AudioContext | null = null;
   let ownsAudioCtx = false;
   const combinedStream = canvas.captureStream(fps);
@@ -710,7 +806,20 @@ async function exportWithMediaRecorder(
       }
       if (!audioCtx) return null;
       destNode = audioCtx.createMediaStreamDestination();
+      // Keep the destination track emitting continuous silent PCM frames immediately
+      // so mobile MediaRecorder headers always include the audio track cleanly.
+      try {
+        keepAliveOsc = audioCtx.createOscillator();
+        keepAliveGain = audioCtx.createGain();
+        keepAliveGain.gain.value = 0;
+        keepAliveOsc.connect(keepAliveGain);
+        keepAliveGain.connect(destNode);
+        keepAliveOsc.start();
+      } catch {
+        // ignore keep-alive errors
+      }
       for (const track of destNode.stream.getAudioTracks()) {
+        track.enabled = true;
         combinedStream.addTrack(track);
       }
     }
@@ -724,6 +833,8 @@ async function exportWithMediaRecorder(
     videoEl = await loadExportVideoElement(videoSource.url);
     videoEl.currentTime = 0;
     videoEl.loop = true;
+    // iOS Safari requires active <video> elements in the DOM for reliable decoding & audio routing
+    attachOffscreenMediaEl(videoEl);
   }
 
   const wantClipAudio = Boolean(videoSource && settings.includeAudio && videoSource.hasAudio !== false);
@@ -812,13 +923,16 @@ async function exportWithMediaRecorder(
             audioEl.src = audioTrack.url;
             audioEl.loop = true;
             audioEl.preload = 'auto';
-            audioEl.crossOrigin = 'anonymous';
+            audioEl.volume = 1;
+            applySafeCrossOrigin(audioEl, audioTrack.url);
+            attachOffscreenMediaEl(audioEl);
             const musicNode = graph.ctx.createMediaElementSource(audioEl);
             const gainNode = graph.ctx.createGain();
             gainNode.gain.value = Math.max(0, Math.min(1.5, audioVolume));
             musicNode.connect(gainNode);
             gainNode.connect(graph.dest);
           } catch {
+            detachOffscreenMediaEl(audioEl);
             audioEl = null;
           }
         }
@@ -827,6 +941,7 @@ async function exportWithMediaRecorder(
   }
 
   const hasAudioTrack = combinedStream.getAudioTracks().length > 0;
+  const { mimeType, extension } = pickMediaRecorderMimeType(hasAudioTrack);
   const chunks: BlobPart[] = [];
   const videoBitrate = width >= 1080 ? 6_500_000 : 3_800_000;
   const recorderOptions: MediaRecorderOptions = {
@@ -866,7 +981,7 @@ async function exportWithMediaRecorder(
   return new Promise<ExportedVideoResult>((resolve, reject) => {
     let rafId = 0;
     let finished = false;
-    const startTime = performance.now();
+    let startTime = performance.now();
 
     const cleanup = () => {
       if (rafId) cancelAnimationFrame(rafId);
@@ -878,13 +993,32 @@ async function exportWithMediaRecorder(
           // ignore
         }
       }
+      if (keepAliveOsc) {
+        try {
+          keepAliveOsc.stop();
+          keepAliveOsc.disconnect();
+        } catch {
+          // ignore
+        }
+        keepAliveOsc = null;
+      }
+      if (keepAliveGain) {
+        try {
+          keepAliveGain.disconnect();
+        } catch {
+          // ignore
+        }
+        keepAliveGain = null;
+      }
       if (videoEl) {
         videoEl.pause();
         videoEl.src = '';
+        detachOffscreenMediaEl(videoEl);
       }
       if (audioEl) {
         audioEl.pause();
         audioEl.src = '';
+        detachOffscreenMediaEl(audioEl);
       }
       if (destNode) {
         for (const t of destNode.stream.getAudioTracks()) {
@@ -950,10 +1084,6 @@ async function exportWithMediaRecorder(
       });
     };
 
-    // Draw initial frame before starting recorder
-    drawFrame();
-    recorder.start(120);
-
     const stopRecording = () => {
       if (recorder.state !== 'inactive') {
         onProgress?.(98, `Đang hoàn tất tệp ${extension.toUpperCase()}...`);
@@ -977,29 +1107,61 @@ async function exportWithMediaRecorder(
       rafId = requestAnimationFrame(tick);
     };
 
-    for (const startFn of startDecodedSources) {
-      startFn();
-    }
+    const startPlaybackThenRecord = async () => {
+      // Ensure audio context is running and audio/video playback has ACTUALLY begun
+      // before calling recorder.start(), so mobile muxers include the live audio track!
+      if (audioCtx && audioCtx.state === 'suspended') {
+        await audioCtx.resume().catch(() => {});
+      }
 
-    if (audioEl) {
-      void audioEl.play().catch(() => {});
-    }
+      for (const startFn of startDecodedSources) {
+        startFn();
+      }
 
-    if (videoEl) {
-      videoEl.play().then(() => {
-        rafId = requestAnimationFrame(tick);
-      }).catch(() => {
-        // Fallback muted play if browser blocks unmuted programmatic playback
-        if (videoEl) {
-          videoEl.muted = true;
-          videoEl.play().finally(() => {
-            rafId = requestAnimationFrame(tick);
-          });
-        }
-      });
-    } else {
+      const playWithTimeout = (promise: Promise<void>) =>
+        Promise.race([
+          promise,
+          new Promise<void>((resolveTimeout) => setTimeout(resolveTimeout, 1200)),
+        ]);
+
+      const playTasks: Array<Promise<void>> = [];
+
+      if (audioEl) {
+        playTasks.push(playWithTimeout(audioEl.play().catch(() => {})));
+      }
+
+      if (videoEl) {
+        playTasks.push(
+          playWithTimeout(
+            videoEl.play().catch(async () => {
+              // Fallback muted play only for <video> if browser blocks unmuted programmatic playback;
+              // background music sources keep playing undisturbed.
+              if (videoEl) {
+                videoEl.muted = true;
+                await videoEl.play().catch(() => {});
+              }
+            })
+          )
+        );
+      }
+
+      if (playTasks.length > 0) {
+        await Promise.all(playTasks);
+      }
+
+      if (finished) return;
+
+      // Let Web Audio destination flush initial live samples before starting the muxer header
+      await new Promise((r) => setTimeout(r, 80));
+      if (finished) return;
+
+      drawFrame();
+      startTime = performance.now();
+      recorder.start(120);
       rafId = requestAnimationFrame(tick);
-    }
+    };
+
+    void startPlaybackThenRecord();
   });
 }
 

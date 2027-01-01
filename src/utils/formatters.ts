@@ -48,18 +48,13 @@ export function loadVideoFile(file: File): Promise<VideoSource> {
 
     video.onloadedmetadata = () => {
       cleanup();
-      // Detect audio presence when supported by browser heuristics
+      // Only trust explicit mozHasAudio=false (Firefox). On iOS Safari, video.audioTracks.length
+      // often reports 0 at loadedmetadata before audio data buffers, which falsely mutes exports.
       const anyVideo = video as HTMLVideoElement & {
         mozHasAudio?: boolean;
-        webkitAudioDecodedByteCount?: number;
-        audioTracks?: { length: number };
       };
       const hasAudio =
-        typeof anyVideo.mozHasAudio === 'boolean'
-          ? anyVideo.mozHasAudio
-          : typeof anyVideo.audioTracks?.length === 'number'
-            ? anyVideo.audioTracks.length > 0
-            : true; // Assume true on Chromium where metadata doesn't expose track list pre-playback
+        typeof anyVideo.mozHasAudio === 'boolean' ? anyVideo.mozHasAudio : true;
 
       resolve({
         id: makeId('vid'),

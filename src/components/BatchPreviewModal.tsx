@@ -243,19 +243,23 @@ export function BatchPreviewModal({
     if (!video || !effectiveVideo) return;
     if (video.paused) {
       video.muted = !includeAudio;
+      const audio = audioRef.current;
+      let audioPlayPromise: Promise<void> | null = null;
+      if (audio && selectedAudio) {
+        audio.currentTime =
+          selectedAudio.durationSec > 0
+            ? video.currentTime % selectedAudio.durationSec
+            : 0;
+        audioPlayPromise = audio.play().catch(() => {});
+      }
       try {
         await video.play();
-        if (audioRef.current && selectedAudio) {
-          audioRef.current.currentTime =
-            selectedAudio.durationSec > 0
-              ? video.currentTime % selectedAudio.durationSec
-              : 0;
-          void audioRef.current.play().catch(() => {});
-        }
+        if (audioPlayPromise) await audioPlayPromise;
         setIsPlaying(true);
       } catch {
         video.muted = true;
         await video.play().catch(() => {});
+        if (audioPlayPromise) await audioPlayPromise;
         setIsPlaying(!video.paused);
       }
     } else {

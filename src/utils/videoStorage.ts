@@ -137,7 +137,8 @@ export async function loadPersistedVideo(): Promise<VideoSource | null> {
       durationSec: record.durationSec || 5,
       width: record.width || 1080,
       height: record.height || 1920,
-      hasAudio: record.hasAudio ?? true,
+      // Always allow export to attempt audio capture; older iOS Safari sessions may have persisted a false-negative hasAudio=false.
+      hasAudio: true,
     };
   } catch {
     return null;
