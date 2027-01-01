@@ -6,6 +6,7 @@ import {
 } from '../types/studio';
 import {
   formatSubtitleParagraphs,
+  formatTitleParagraphs,
   splitFooterSentences,
   wrapVietnameseLines,
 } from './vietnameseWrap';
@@ -430,50 +431,21 @@ export function drawBichNgocOverlay(
   // =========================================================
 
   // 1. Tiêu đề chính (measured first so badge text matches 1/2 of title size)
-  const titleUpper = content.title.trim().toLocaleUpperCase('vi-VN');
+  // Period `.` acts as a hidden manual line-break marker (removed on display).
+  const titleParagraphs = formatTitleParagraphs(content.title);
   let titleFontSize = Math.round(80 * s * titleScale);
   let titleLines: string[] = [];
-  if (titleUpper) {
+  if (titleParagraphs.length > 0) {
     ctx.font = `800 ${titleFontSize}px "Barlow Condensed", "Be Vietnam Pro", sans-serif`;
-    titleLines = wrapVietnameseLines(ctx, titleUpper, maxTextWidth);
+    for (const para of titleParagraphs) {
+      titleLines.push(...wrapVietnameseLines(ctx, para, maxTextWidth));
+    }
     if (titleLines.length > 3) {
       titleFontSize = Math.round(68 * s * titleScale);
       ctx.font = `800 ${titleFontSize}px "Barlow Condensed", "Be Vietnam Pro", sans-serif`;
-      titleLines = wrapVietnameseLines(ctx, titleUpper, maxTextWidth);
-    }
-    if (titleLines.length >= 2 && !titleLines[1].startsWith('.')) {
-      const prefixed = `. ${titleLines[1]}`;
-      if (ctx.measureText(prefixed).width <= maxTextWidth) {
-        titleLines[1] = prefixed;
-      } else {
-        const dotWidth = ctx.measureText('. ').width;
-        const rewrapped = wrapVietnameseLines(
-          ctx,
-          titleUpper,
-          Math.max(80, maxTextWidth - dotWidth)
-        );
-        if (rewrapped.length >= 2) {
-          titleLines = rewrapped;
-          if (!titleLines[1].startsWith('.')) {
-            titleLines[1] = `. ${titleLines[1]}`;
-          }
-        } else {
-          titleLines[1] = prefixed;
-        }
-      }
-      if (titleLines.length > 3) {
-        titleFontSize = Math.round(68 * s * titleScale);
-        ctx.font = `800 ${titleFontSize}px "Barlow Condensed", "Be Vietnam Pro", sans-serif`;
-        const dotWidth = ctx.measureText('. ').width;
-        const shrunk = wrapVietnameseLines(
-          ctx,
-          titleUpper,
-          Math.max(80, maxTextWidth - dotWidth)
-        );
-        titleLines = shrunk;
-        if (titleLines.length >= 2 && !titleLines[1].startsWith('.')) {
-          titleLines[1] = `. ${titleLines[1]}`;
-        }
+      titleLines = [];
+      for (const para of titleParagraphs) {
+        titleLines.push(...wrapVietnameseLines(ctx, para, maxTextWidth));
       }
     }
   }

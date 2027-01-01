@@ -1,7 +1,7 @@
 import { ArrowRight, Plus } from 'lucide-react';
 import { CONTENT_PRESETS } from '../constants/brand';
 import { ContentPreset } from '../types/studio';
-import { formatSubtitleParagraphs, splitFooterSentences } from '../utils/vietnameseWrap';
+import { formatSubtitleParagraphs, formatTitleParagraphs, splitFooterSentences } from '../utils/vietnameseWrap';
 import { HoaMaiIcon } from './HoaMaiIcon';
 
 interface PresetsViewProps {
@@ -35,8 +35,8 @@ export function PresetsView({ onApplyPreset, onQueuePreset }: PresetsViewProps) 
                 {preset.content.showBadgeFlowers ? <HoaMaiIcon size={10} /> : null}
               </div>
 
-              <h3 className="font-display text-xl font-extrabold leading-tight uppercase text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
-                {preset.content.title}
+              <h3 className="font-display text-xl font-extrabold leading-tight uppercase text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)] whitespace-pre-line">
+                {formatTitleParagraphs(preset.content.title).join('\n')}
               </h3>
 
               {preset.content.subtitle ? (

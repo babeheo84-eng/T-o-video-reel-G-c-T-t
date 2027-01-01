@@ -67,6 +67,7 @@ const VIETNAMESE_COMPOUNDS: string[] = [
   'cuối năm',
   'giao thừa',
   'nguyên đán',
+  'đinh mùi',
   'câu khấn',
   'lời khấn',
   'tổ tiên',
@@ -1244,3 +1245,55 @@ export function formatSubtitleParagraphs(rawSubtitle: string): string[] {
     })
     .filter(Boolean);
 }
+
+/**
+ * Splits a main title into separate lines using `.` as a hidden manual line-break marker:
+ * - Breaks on explicit `\n` or on `.` markers (e.g. "TẾT. ĐINH MÙI" or "TẾT.ĐINH MÙI").
+ * - Removes the single `.` marker so it never renders on the exported video.
+ * - Safely preserves ellipses (`...`), `?`, `!`, and numeric dates/decimals (e.g. `25.12.2026`, `5.5`).
+ * - Returns all lines in Vietnamese uppercase.
+ */
+export function formatTitleParagraphs(rawTitle: string): string[] {
+  const clean = rawTitle.trim();
+  if (!clean) return [];
+
+  const result: string[] = [];
+
+  for (const rawLine of clean.split('\n')) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    let current = '';
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '.') {
+        const prev = i > 0 ? line[i - 1] : '';
+        const next = i + 1 < line.length ? line[i + 1] : '';
+        const isPartOfEllipsis = prev === '.' || next === '.';
+        const isNumericDot = /\d/.test(prev) && /\d/.test(next);
+
+        if (!isPartOfEllipsis && !isNumericDot) {
+          const piece = current.trim();
+          if (piece) {
+            result.push(piece.toLocaleUpperCase('vi-VN'));
+          }
+          current = '';
+          // Skip spaces right after the hidden break marker
+          while (i + 1 < line.length && (line[i + 1] === ' ' || line[i + 1] === '\t')) {
+            i++;
+          }
+          continue;
+        }
+      }
+      current += ch;
+    }
+
+    const tail = current.trim();
+    if (tail) {
+      result.push(tail.toLocaleUpperCase('vi-VN'));
+    }
+  }
+
+  return result;
+}
+
